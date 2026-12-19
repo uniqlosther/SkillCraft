@@ -1,0 +1,286 @@
+# Migration patterns
+
+Concrete before/after patterns used by `folia-migrator` conversion. Each pattern maps to an analyzer rule so a conversion can be checked mechanically.
+
+## 1. Add the Folia descriptor flag (`FOLIA001`)
+
+Before:
+
+```yaml
+name: ExamplePlugin
+version: 1.0.0
+main: dev.example.ExamplePlugin
+api-version: '1.21'
+```
+
+After:
+
+```yaml
+name: ExamplePlugin
+version: 1.0.0
+main: dev.example.ExamplePlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  heal:
+    description: Heals a player
+    usage: /heal
+    permission: example.heal
+permissions:
+  example.heal:
+    default: op
+```
+
+Add the flag only when the remaining findings are fixed. Keep the existing indentation and quoting style.
+
+## 2. Introduce the single SchedulerFacade (`FOLIA002`, `FOLIA004`, `FOLIA006`, `FOLIA007`, `FOLIA010`)
+
+Before:
+
+```java
+package dev.example;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+public final class AnnounceTask {
+    private final JavaPlugin plugin;
+
+    public AnnounceTask(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void start(Player player) {
+        Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            player.sendMessage("Still online");
+        }, 0L, 20L);
+    }
+
+    public void touch(Location location) {
+        Bukkit.getScheduler().runTask(plugin, () -> location.getBlock().setType(org.bukkit.Material.BEEHIVE));
+    }
+}
+```
+
+After (`SchedulerFacade.java` plus caller):
+
+```java
+package dev.example;
+
+import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+final class SchedulerFacade {
+    private static final boolean FOLIA = detectFolia();
+    private final JavaPlugin plugin;
+
+    SchedulerFacade(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    private static boolean detectFolia() {
+        try {
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
+            return true;
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    void runRegion(Location location, Runnable job) {
+        if (FOLIA) {
+            plugin.getServer().getRegionScheduler().execute(plugin, location, job);
+        } else {
+            Bukkit.getScheduler().runTask(plugin, job);
+        }
+    }
+
+    void repeatForPlayer(Player player, long delayTicks, long periodTicks, Runnable job) {
+        if (delayTicks < 1L || periodTicks < 1L) {
+            throw new IllegalArgumentException("delay and period must be at least 1 tick");
+        }
+        if (!player.isValid()) {
+            return;
+        }
+        if (FOLIA) {
+            EntityScheduler scheduler = player.getScheduler();
+            ScheduledTask task = scheduler.runAtFixedRate(plugin, scheduled -> {
+                if (player.isValid()) {
+                    job.run();
+                }
+            }, () -> plugin.getLogger().fine("Player retired before task ran"), delayTicks, periodTicks);
+            if (task == null) {
+                plugin.getLogger().fine("Player scheduler rejected task");
+            }
+        } else {
+            Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+                if (player.isValid()) {
+                    job.run();
+                }
+            }, delayTicks, periodTicks);
+        }
+    }
+}
+```
+
+Caller:
+
+```java
+package dev.example;
+
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
+
+final class AnnounceTask {
+    private final SchedulerFacade scheduler;
+
+    AnnounceTask(SchedulerFacade scheduler) {
+        this.scheduler = scheduler;
+    }
+
+    void start(Player player) {
+        scheduler.repeatForPlayer(player, 1L, 20L, () -> player.sendMessage("Still online"));
+    }
+
+    void touch(Location location) {
+        scheduler.runRegion(location, () -> location.getBlock().setType(org.bukkit.Material.BEEHIVE));
+    }
+}
+```
+
+Rules that must hold in the result:
+
+- Exactly one class owns scheduler lookups (`FOLIA007`).
+- Legacy `Bukkit.getScheduler()` appears only in the non-Folia branch of the facade, and the facade contains the `Class.forName("io.papermc.paper.threadedregions.RegionizedServer")` probe (`FOLIA002`, `FOLIA006`).
+- Every delay and period is >= 1 (`FOLIA004`).
+- Entity work uses the retired callback or `isValid()` (`FOLIA010`).
+
+## 3. Replace synchronous teleports (`FOLIA003`)
+
+Before:
+
+```java
+player.teleport(target);
+```
+
+After:
+
+```java
+player.teleportAsync(target).whenComplete((moved, error) -> {
+    if (error != null || !Boolean.TRUE.equals(moved)) {
+        plugin.getLogger().warning("Teleport failed for " + player.getUniqueId());
+    }
+});
+```
+
+Call `teleportAsync` on the entity's owning thread, then let the future complete. Never call `.get()` or `.join()`. If the plugin needs to act after arrival, put that action inside the completion callback; do not assume the destination chunk is loaded on the calling thread.
+
+For non-player entities use the same API. For players, the destination `Location` should be cloned before the async hop.
+
+## 4. Confine or make static state concurrent (`FOLIA005`)
+
+Before:
+
+```java
+private static final Map<UUID, Location> HOMES = new HashMap<>();
+```
+
+After:
+
+```java
+private final Map<UUID, Location> homes = new ConcurrentHashMap<>();
+```
+
+- Strongest fix: remove `static` and put the map on the `JavaPlugin` instance. Each plugin owns one map; the instance is reachable from commands and listeners.
+- If the state truly must be static (for example a shared service registry), use `ConcurrentHashMap`, `CopyOnWriteArrayList`, or `AtomicReference`.
+- Do not iterate a concurrent collection and mutate it in the same loop without copying keys first.
+- Store immutable values. Call `location.clone()` on the way in and out if the location can be mutated later.
+
+## 5. Guard entity work and retire callbacks (`FOLIA010`)
+
+- Check `player.isValid()` before scheduling and inside every scheduled task.
+- Pass a retired callback so a task cancelled by entity removal is observable.
+- Treat a `null` return from `run`, `runDelayed`, or `runAtFixedRate` as "not scheduled".
+- Do not keep a player reference alive in a global task longer than necessary; remove the task when the player quits if a plugin-owned timer is used instead.
+
+## 6. Split NMS and packet access (`FOLIA008`)
+
+Before:
+
+```java
+net.minecraft.server.level.ServerPlayer handle = ((org.bukkit.craftbukkit.CraftPlayer) player).getHandle();
+handle.connection.send(new net.minecraft.network.protocol.game.ClientboundSystemChatPacket("hello", false));
+```
+
+After: route through a Paper API call when one exists.
+
+```java
+player.sendMessage(net.kyori.adventure.text.Component.text("hello"));
+```
+
+If no API exists, isolate the NMS call in one adapter and run it on the entity's scheduler or the region owning the target data. The analyzer only flags the access; review the packet direction (outbound packets are usually safe on the entity thread, inbound mutations must be applied on the owning region). Folia's internal class names change between Minecraft versions; never scatter them across listeners.
+
+## 7. Measure hot events before rewriting (`FOLIA009`)
+
+```java
+@EventHandler
+public void onMove(PlayerMoveEvent event) {
+    // spark-measured: 2026-01-15 profile showed 4% tick time in getTo().getBlockY(); guard below replaces two chunk lookups with Y-only check.
+    if (event.getTo().getBlockY() < -60) {
+        event.setCancelled(true);
+    }
+}
+```
+
+1. Run Spark on the Folia test server with a realistic player count.
+2. Capture the profile and name the handler that dominates tick time.
+3. Keep the change minimal and record the evidence in a comment.
+4. Re-measure after the change; keep the diff only if tick time drops.
+
+## 8. Permission and input hardening (`SEC001`, `SEC002`, `SEC007`)
+
+Give every command a permission node in the descriptor and an early check in the executor.
+
+```java
+@Override
+public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+    if (!sender.hasPermission("example.heal")) {
+        sender.sendMessage("You do not have permission.");
+        return true;
+    }
+    if (args.length != 0) {
+        sender.sendMessage("Usage: /heal");
+        return true;
+    }
+    if (!(sender instanceof Player player) || !player.isValid()) {
+        sender.sendMessage("Only a valid player can use this command.");
+        return true;
+    }
+    player.setHealth(player.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue());
+    return true;
+}
+```
+
+Validate before any file, command, network, or numeric sink. Prefer allowlists over denylists. Reject with a clear message and `return true` on bad input.
+
+## 9. SQL, shell, URL, auth (`SEC003`-`SEC006`)
+
+- SQL: `PreparedStatement` with `?` placeholders. Never concatenate a player name into a query.
+- Shell/exec: avoid it; if unavoidable, pass arguments as a list and never through a shell string.
+- URLs: allowlist schemes (`https`), allowlist hosts, reject loopback and link-local addresses, set connect/read timeouts.
+- Op/privilege: never call `setOp(true)` or grant a permission based on command arguments. Gate on a declared permission.
+- Secrets: no hardcoded tokens in source or `plugin.yml`; load from environment, a gitignored config, or a secret manager. Rotate any exposed value before rewriting history.
+
+## 10. Verification loop
+
+1. `python scripts/analyze.py <plugin_dir> --format markdown` before editing, save the baseline.
+2. Apply patterns above in rule order: descriptor, facade, teleport, state, NMS, hot event, security.
+3. Run the analyzer again; aim for zero findings or a written justification per remaining finding.
+4. Build the plugin against its real target (`Paper API` or the project's Gradle/Maven setup).
+5. Run the live Folia checklist in the root `README.md`. Static analysis and MockBukkit-style tests do not emulate Folia's region scheduler.

@@ -1,0 +1,5 @@
+name: NmsAccess
+version: 1.0.0
+main: dev.example.nmsaccess.NmsAccessPlugin
+api-version: '1.21'
+folia-supported: true

@@ -1,0 +1,19 @@
+name: ConvertedExample
+version: 1.0.0
+main: dev.example.converted.ConvertedExamplePlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  sethome:
+    description: Saves your current location
+    usage: /sethome
+    permission: converted.sethome
+  home:
+    description: Teleports you to your saved location
+    usage: /home
+    permission: converted.home
+permissions:
+  converted.sethome:
+    default: true
+  converted.home:
+    default: true

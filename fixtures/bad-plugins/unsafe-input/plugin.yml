@@ -1,0 +1,12 @@
+name: UnsafeInput
+version: 1.0.0
+main: dev.example.unsafeinput.UnsafeInputPlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  open:
+    description: Opens a file
+    permission: unsafeinput.open
+permissions:
+  unsafeinput.open:
+    default: op

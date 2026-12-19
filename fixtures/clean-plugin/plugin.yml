@@ -1,0 +1,5 @@
+name: CleanExample
+version: 1.0.0
+main: dev.example.clean.CleanExamplePlugin
+api-version: '1.21'
+folia-supported: true

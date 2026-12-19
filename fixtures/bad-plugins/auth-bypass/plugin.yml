@@ -1,0 +1,12 @@
+name: AuthBypass
+version: 1.0.0
+main: dev.example.authbypass.AuthBypassPlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  promote:
+    description: Promotes a player
+    permission: authbypass.promote
+permissions:
+  authbypass.promote:
+    default: op

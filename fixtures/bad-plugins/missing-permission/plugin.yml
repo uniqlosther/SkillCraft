@@ -1,0 +1,8 @@
+name: MissingPermission
+version: 1.0.0
+main: dev.example.missingperm.MissingPermissionPlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  heal:
+    description: Heals a player

@@ -1,0 +1,296 @@
+# folia-migrator
+
+An agent skill that makes Bukkit, Paper, and Spigot Minecraft plugins run on Folia.
+
+It scans a plugin's source, plans the conversion, rewrites legacy schedulers and synchronous teleports, hardens command and event permission gaps, verifies the result, and optionally prepares a managed GitHub fork that tracks upstream with [GitFile](https://github.com/ProjectUnified/GitFile).
+
+The output is one build that supports Paper, Folia, and Spigot. Folia is detected at runtime, so the same jar keeps working on Spigot.
+
+## What it does
+
+- Finds `folia-supported` flag gaps, legacy `BukkitScheduler` calls, synchronous `teleport()`, zero-delay scheduling, mutable shared state, missing platform fallback, NMS/packet access, hot-event handlers without measurement, and entity-validity gaps.
+- Finds permission gaps, unvalidated player input, hardcoded secrets, SQL/command injection, SSRF, op/privilege escalation, and undeclared command permissions.
+- Converts scheduler calls to entity, region, global, or async schedulers behind a single `SchedulerFacade`, with the legacy scheduler kept only for the non-Folia fallback.
+- Replaces `teleport()` with `teleportAsync()` and continues in `thenAccept`/`whenComplete`.
+- Produces a report that separates static findings from live checks.
+- Optionally creates a fork, keeps `upstream`, writes `gitfile.json` and `upstream.ref`, installs the reusable `update-upstream.yml` caller, rewrites upstream links, and adds `CREDITS.md`.
+
+## Requirements
+
+- Python 3.10 or newer. The analyzer, link rewriter, and fork script use only the standard library.
+- `git` for the fork workflow.
+- GitHub CLI (`gh`) authenticated with `gh auth login` for the fork workflow.
+- A JDK and the plugin's own build tool to compile the converted plugin.
+- A real Folia server for the manual runtime checklist. Static analysis and unit tests do not prove Folia runtime safety.
+
+## Install
+
+### Claude Code
+
+Project scope:
+
+```bash
+mkdir -p .claude/skills/folia-migrator
+cp skills/folia-migrator/SKILL.md .claude/skills/folia-migrator/SKILL.md
+```
+
+Personal scope:
+
+```bash
+mkdir -p ~/.claude/skills/folia-migrator
+cp skills/folia-migrator/SKILL.md ~/.claude/skills/folia-migrator/SKILL.md
+```
+
+Claude Code loads a skill from `SKILL.md` inside a skill directory. The documented locations are `~/.claude/skills/<name>/SKILL.md` for personal skills and `.claude/skills/<name>/SKILL.md` for project skills. Source: <https://code.claude.com/docs/en/skills>.
+
+### OpenCode
+
+Project scope:
+
+```bash
+mkdir -p .opencode/skills/folia-migrator
+cp skills/folia-migrator/SKILL.md .opencode/skills/folia-migrator/SKILL.md
+```
+
+Global scope:
+
+```bash
+mkdir -p ~/.config/opencode/skills/folia-migrator
+cp skills/folia-migrator/SKILL.md ~/.config/opencode/skills/folia-migrator/SKILL.md
+```
+
+OpenCode discovers skills in `.opencode/skills/<skill-id>/SKILL.md` and in the global config directory. Source: <https://opencode.ai/docs/skills>.
+
+### Repository skill
+
+The root `SKILL.md` is self-contained. Copy it into an agent that reads a single project instruction file, or point the agent at this repository and ask it to follow `SKILL.md`.
+
+## Quick start
+
+```bash
+# Scan a plugin. Markdown report on stdout; exit 1 when findings exist.
+python scripts/analyze.py path/to/plugin
+
+# Machine-readable report.
+python scripts/analyze.py path/to/plugin --format json --output report.json
+
+# Preview fork link rewrites without writing.
+python scripts/rewrite_links.py . --upstream OWNER/REPO --target YOUR/REPO
+
+# Apply the rewrites.
+python scripts/rewrite_links.py . --upstream OWNER/REPO --target YOUR/REPO --apply
+
+# Create or verify a fork and prepare GitFile files. Requires clean tree and --yes.
+python scripts/fork.py --repo-dir . --upstream OWNER/REPO --yes
+```
+
+Analyzer exit codes: `0` no findings, `1` findings, `2` missing directory or invalid arguments.
+
+## Three worked prompts
+
+### 1. Port an existing plugin
+
+```text
+Make this plugin Folia-supported. Scan it, convert the schedulers and teleports,
+harden commands and listeners, and show me the report. Do not add folia-supported
+until the code fixes are done.
+```
+
+The skill inventories the source, runs `scripts/analyze.py`, replaces legacy scheduling with a `SchedulerFacade`, converts synchronous teleports to `teleportAsync()`, checks entity validity, hardens permission and input paths, and reruns the analyzer until it reports zero findings. It then states which checks were static and which still need a live Folia server.
+
+### 2. Fix one compatibility failure
+
+```text
+Port to Folia. The plugin throws "Not the owning thread" when a player uses /home.
+Fix the teleport and any scheduler calls on that path.
+```
+
+The skill traces the command path, finds the synchronous teleport and any scheduler use, rewrites them with the owning entity scheduler and `teleportAsync()`, then checks the surrounding code for shared state and permission gaps on the same path.
+
+### 3. Prepare a managed fork
+
+```text
+Fix Folia compatibility, then prepare a managed GitHub fork with GitFile. Keep the
+upstream remote, rewrite the README links to my fork, and show me the diff before
+pushing.
+```
+
+The skill runs the conversion, then `scripts/fork.py` after `gh auth status` and an explicit `--yes`. It creates or verifies the fork, sets `origin` to the fork and `upstream` to the source, writes `gitfile.json`, `upstream.ref`, `patches/`, the `update-upstream.yml` caller, and `CREDITS.md`, previews link rewrites, and pushes without force.
+
+## How it works
+
+The workflow has ten steps and does not skip one:
+
+1. **Acquire** - confirm the source directory, build file, and descriptor.
+2. **Inventory** - list schedulers, teleports, static state, hot events, NMS access, commands, permissions, and input sinks.
+3. **Scan** - run `scripts/analyze.py`.
+4. **Plan** - map each finding to the smallest correct change.
+5. **Convert** - apply the scheduler, teleport, state, and fallback changes.
+6. **Harden** - audit commands, listeners, and scheduled tasks for permission gaps and untrusted input.
+7. **Verify** - rerun the analyzer, compile against Paper API, run the project's tests, and record what remains manual.
+8. **Profile guidance** - require a Spark measurement before changing hot events.
+9. **Report** - list rule, severity, file, line, fix, and static-versus-live status.
+10. **Optional fork** - run the guarded fork workflow only when asked.
+
+### Analyzer
+
+`scripts/analyze.py` is a stdlib-only static scanner. It reads Java sources and `plugin.yml`/`paper-plugin.yml` descriptors and emits findings with file, line, snippet, and remediation. Findings are heuristics: they point at code that needs review, and they do not prove runtime safety.
+
+### Converter
+
+The conversion rules live in `SKILL.md`, `references/migration-patterns.md`, and `references/folia-api-cheatsheet.md`. The core constraints:
+
+- One build for Paper, Folia, and Spigot.
+- Detect Folia with `Class.forName("io.papermc.paper.threadedregions.RegionizedServer")`; keep Folia classes out of the Spigot-only path.
+- One `SchedulerFacade` owns every scheduler lookup and call.
+- Minimum scheduler delay and period is 1 tick.
+- `teleportAsync()` everywhere; never `.get()` or `.join()` on the main thread.
+- Never hold `World`, `Block`, `Entity`, or `Player` across async boundaries; re-resolve by UUID or location on the owning thread.
+
+### Fork
+
+`scripts/fork.py` requires a clean git checkout, an authenticated `gh`, and `--yes`. It validates `OWNER/REPO` and the fork name, reuses an existing fork only when its parent matches upstream, configures `origin` and `upstream`, writes the GitFile files, installs the reusable workflow, adds `CREDITS.md`, previews and applies link rewrites, commits, and pushes with `git push -u origin <branch>`. It never force-pushes and never rewrites upstream history.
+
+If `gitfile` is on `PATH`, the script runs `gitfile update-ref`. Otherwise it falls back to `git ls-remote https://github.com/<upstream>.git HEAD` and writes `upstream.ref`. On an unauthenticated host it prints one line and exits 2:
+
+```text
+gh is not authenticated. Run `gh auth login`, then retry.
+```
+
+PRs opened by the default `GITHUB_TOKEN` do not trigger other workflows. Set `UPDATE_TOKEN` as a fine-grained PAT with `contents: write` and `pull-requests: write` for normal PR checks.
+
+## Rules
+
+| Rule | Severity | Enforcement | Test |
+| --- | --- | --- | --- |
+| `FOLIA001` | high | `folia-supported: true` required in `plugin.yml` or `paper-plugin.yml` | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA002` | high | Legacy scheduler calls only inside `SchedulerFacade` fallback | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA003` | high | Replace synchronous `teleport()` with `teleportAsync()` | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA004` | medium | Scheduler delay and period must be at least 1 tick | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA005` | high | No mutable shared static state across regions | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA006` | high | Runtime Folia detection with `Class.forName(...)` | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA007` | medium | All scheduler lookups in one `SchedulerFacade` | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA008` | high | NMS/packet access isolated and reviewed | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA009` | medium | Spark measurement before hot-event changes | `test_every_bad_fixture_has_expected_rule` |
+| `FOLIA010` | high | Entity validity check before entity work | `test_every_bad_fixture_has_expected_rule` |
+| `SEC001` | critical | `hasPermission` before command work | `test_every_bad_fixture_has_expected_rule` |
+| `SEC002` | critical | Validate or allowlist player input before sinks | `test_every_bad_fixture_has_expected_rule` |
+| `SEC003` | critical | No hardcoded credential-like literals | `test_every_bad_fixture_has_expected_rule` |
+| `SEC004` | high | Prepared statements or argument lists, no concatenation | `test_every_bad_fixture_has_expected_rule` |
+| `SEC005` | high | URL allowlist, private-address rejection, timeouts | `test_every_bad_fixture_has_expected_rule` |
+| `SEC006` | critical | No op/privilege escalation from command paths | `test_every_bad_fixture_has_expected_rule` |
+| `SEC007` | high | Declare a permission node on every command block | `test_every_bad_fixture_has_expected_rule` |
+
+Every rule also has a positive test: the clean and converted fixtures must produce zero findings (`test_clean_plugin_has_zero_findings`, `test_converted_example_has_zero_findings`). Path normalization, remediation text, JSON output, and CLI exit codes have their own tests.
+
+## Tests
+
+Run from a clean checkout:
+
+```bash
+python -m pytest -q
+```
+
+Observed output on Python 3.15.2 with pytest 9.2.0:
+
+```text
+34 passed, 29 subtests passed in 0.72s
+```
+
+Timing varies. A `PytestDeprecationWarning` about `asyncio_default_fixture_loop_scope` can appear from an installed `pytest-asyncio` plugin. It comes from the environment, not this project, and does not affect the result.
+
+The suite is offline. It uses fixture plugins, temporary directories, and fake `git`/`gh` runners. No network, no GitHub account, and no Folia server are required.
+
+Java fixtures can be compiled against Paper API:
+
+```bash
+javac -encoding UTF-8 --release 21 -Xlint:all -cp paper-api.jar \
+  fixtures/clean-plugin/src/main/java/dev/example/clean/CleanExamplePlugin.java
+```
+
+## Sources
+
+Every source below was fetched. Quotes in `SKILL.md`, the references, and this README come from the fetched text.
+
+| Source | Status | Used for |
+| --- | --- | --- |
+| <https://docs.papermc.io/paper/dev/scheduler/> | fetched | Entity scheduler delay/period minimum and Folia requirement |
+| <https://docs.papermc.io/paper/dev/folia-support/> | fetched | `folia-supported: true` requirement and warning |
+| <https://docs.papermc.io/paper/dev/entity-teleport/> | fetched | `teleportAsync` behavior and main-thread rule |
+| <https://docs.papermc.io/folia/reference/overview/> | fetched | Independent, parallel region ticking |
+| <https://docs.papermc.io/folia/reference/region-logic/> | fetched | Region ownership invariants |
+| <https://docs.papermc.io/folia/faq/> | fetched | Folia behavior and plugin support |
+| <https://github.com/ProjectUnified/MineLib> | fetched | Runtime platform detection pattern |
+| <https://github.com/ProjectUnified/GitFile> | fetched | `gitfile.json`, `refFile`, `patches`, commands, workflow |
+| <https://github.com/CraftCanvasMC/Canvas> | fetched | Regionized server context and GPL-3.0 license |
+| <https://github.com/sickn33/agentic-awesome-skills/blob/main/skills/minecraft-bukkit-pro/SKILL.md> | fetched | Skill structure reference |
+| <https://github.com/anthropics/claude-plugins-official/tree/main/plugins/security-guidance> | fetched | Security review structure |
+| <https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review> | fetched | Review structure |
+| <https://github.com/anthropics/claude-plugins-official/tree/main/plugins/feature-dev> | fetched | Workflow structure |
+| <https://github.com/obra/superpowers> | fetched | Skill conventions |
+| <https://github.com/upstash/context7> | fetched | Documentation lookup reference |
+| <https://code.claude.com/docs/en/skills> | fetched | Claude Code skill locations |
+| <https://opencode.ai/docs/skills> | fetched | OpenCode skill locations |
+| <https://mcpmarket.com/tools/skills/minecraft-bukkit-pro> | **failed, HTTP 429** | Not used. No content copied. |
+
+Verified quotes:
+
+- Scheduler docs: "Unlike the `BukkitScheduler`, the entity scheduler requires the delay and period to be at least 1 tick." and "The entity scheduler is one of the schedulers that are required on Folia."
+- Folia support docs: "Marking a plugin as supported on Folia is *not nearly enough* to support Folia." The same page states the plugin cannot run on Folia without `folia-supported: true` in `paper-plugin.yml` or `plugin.yml`.
+- Entity teleport docs: "You should **NEVER** call `.get()`/`.join()` on the `teleportAsync` `Future` on the main thread,"
+- Folia overview: "Folia splits the chunks within all loaded worlds into independently ticking regions so that the regions are ticked independently and in parallel."
+- MineLib `Platform.java`: `FOLIA("io.papermc.paper.threadedregions.RegionizedServer")` with `Class.forName(className)`.
+- GitFile README: `gitfile.json` lives at the project root; `upstream`, `ref`/`refFile` (`upstream.ref`), `patches` (default `patches`), and `upstreamDir` (default `.gitfile/upstream`) are the relevant fields; commands include `gitfile update-ref`, `sync`, `update`, `revert`, `apply`, `status`, and `export`.
+
+### Unverified
+
+- UNVERIFIED: the exact GitHub Actions behavior of `ProjectUnified/GitFile/.github/workflows/update-upstream.yml@main` was not executed. The caller shape comes from the fetched GitFile README.
+- UNVERIFIED: no real fork, push, or pull request was run against GitHub. The fork tests use fake runners.
+- UNVERIFIED: no plugin was executed on a live Folia server. Runtime safety needs the checklist below.
+- UNVERIFIED: the mcpmarket `minecraft-bukkit-pro` page was not read because the fetch returned HTTP 429.
+- UNVERIFIED: Canvas runtime behavior beyond its fetched README and GPL-3.0 badge was not tested.
+
+## Limitations
+
+- Static rules are regex-based heuristics. They can miss indirect calls, reflection, generated code, and Kotlin sources.
+- The analyzer reads Java and YAML only.
+- `SEC003` matches credential-like literals and can flag test data. Review each hit.
+- `SEC001` checks command-handler classes for permission checks. Permission logic moved into a service needs manual review.
+- `FOLIA009` accepts a `spark-measured` marker; it does not verify that a profile exists.
+- `FOLIA010` checks for a plugin-wide entity-validity check and reports the first entity-scheduler site when none exists.
+- Compilation and unit tests do not emulate Folia's region threading. MockBukkit does not emulate Folia.
+- The fork workflow needs a clean tree and an authenticated `gh`. It never force-pushes.
+
+## Live Folia manual checklist
+
+Run these on a real Folia server with a test world. Record the server build, plugin build, and date.
+
+- [ ] Plugin enables with no `UnsupportedOperationException`, `IllegalStateException`, or "not the owning thread" errors.
+- [ ] Every command runs from console and from a player.
+- [ ] Every command denies a player without its permission node.
+- [ ] Teleports complete, including cross-world teleports, and no main-thread `.get()`/`.join()` appears in the thread dump.
+- [ ] Scheduled tasks run at the intended delay and period; no zero-delay scheduling remains.
+- [ ] Entity and player tasks stop cleanly after logout, death, or removal.
+- [ ] Two players in different regions trigger the same feature at once without shared-state corruption.
+- [ ] Config reload runs on the global region scheduler and does not race with region tasks.
+- [ ] Chunk load and unload during the feature does not throw.
+- [ ] A Spark profile is captured for `PlayerMoveEvent` and `BlockPhysicsEvent` before and after any hot-path change.
+- [ ] Server shutdown completes without dangling tasks or thread errors.
+- [ ] The same jar starts on Paper and Spigot, with the legacy fallback path active.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+## Credits
+
+- PaperMC documentation and the Folia project for the scheduler, teleport, and region behavior references. PaperMC docs are BSD-2-Clause; documentation prose is CC-BY-SA-4.0; Folia is GPL-3.0.
+- [ProjectUnified/MineLib](https://github.com/ProjectUnified/MineLib) (MIT, Copyright (c) 2024 Project Unified) for the runtime platform detection pattern.
+- [ProjectUnified/GitFile](https://github.com/ProjectUnified/GitFile) (MIT, Copyright (c) 2025 HSGamer) for per-file patch management and the upstream update workflow.
+- [CraftCanvasMC/Canvas](https://github.com/CraftCanvasMC/Canvas) (GPL-3.0) for regionized server context.
+- [sickn33/agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills) for skill structure reference.
+- [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) `security-guidance`, `code-review`, and `feature-dev` for review and workflow structure.
+- [obra/superpowers](https://github.com/obra/superpowers) for skill conventions.
+- [upstash/context7](https://github.com/upstash/context7) for documentation lookup reference.
+
+No third-party skill text was copied. The mcpmarket page returned HTTP 429 and was not used.

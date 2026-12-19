@@ -1,0 +1,12 @@
+name: SqlInjection
+version: 1.0.0
+main: dev.example.sqli.SqlInjectionPlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  lookup:
+    description: Looks up a player record
+    permission: sqli.lookup
+permissions:
+  sqli.lookup:
+    default: op

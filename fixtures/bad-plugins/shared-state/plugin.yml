@@ -1,0 +1,5 @@
+name: SharedState
+version: 1.0.0
+main: dev.example.sharedstate.SharedStatePlugin
+api-version: '1.21'
+folia-supported: true

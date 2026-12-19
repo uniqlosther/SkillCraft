@@ -1,0 +1,4 @@
+name: MissingFoliaFlag
+version: 1.0.0
+main: dev.example.missingflag.MissingFoliaFlagPlugin
+api-version: '1.21'
