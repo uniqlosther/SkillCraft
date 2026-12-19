@@ -13,6 +13,7 @@ The output is one build that supports Paper, Folia, and Spigot. Folia is detecte
 - Converts scheduler calls to entity, region, global, or async schedulers behind a single `SchedulerFacade`, with the legacy scheduler kept only for the non-Folia fallback.
 - Replaces `teleport()` with `teleportAsync()` and continues in `thenAccept`/`whenComplete`.
 - Produces a report that separates static findings from live checks.
+- Optionally patches a compiled JAR that ships without sources through the external [pasta](https://github.com/Summer110622/pasta) bytecode lane.
 - Optionally creates a fork, keeps `upstream`, writes `gitfile.json` and `upstream.ref`, installs the reusable `update-upstream.yml` caller, rewrites upstream links, and adds `CREDITS.md`.
 
 ## Requirements
@@ -25,45 +26,53 @@ The output is one build that supports Paper, Folia, and Spigot. Folia is detecte
 
 ## Install
 
+`scripts/install_skill.py` copies `skills/folia-migrator/SKILL.md` plus this repository's `scripts/` and `references/` into the computed skill directory. It prints every destination and never writes outside it.
+
+```bash
+# Claude Code, project scope.
+python scripts/install_skill.py --target claude-code --scope project
+
+# OpenCode, global scope.
+python scripts/install_skill.py --target opencode --scope global
+
+# Both hosts, print destinations only.
+python scripts/install_skill.py --target all --scope project --dry-run
+```
+
 ### Claude Code
 
-Project scope:
-
-```bash
-mkdir -p .claude/skills/folia-migrator
-cp skills/folia-migrator/SKILL.md .claude/skills/folia-migrator/SKILL.md
-```
-
-Personal scope:
-
-```bash
-mkdir -p ~/.claude/skills/folia-migrator
-cp skills/folia-migrator/SKILL.md ~/.claude/skills/folia-migrator/SKILL.md
-```
+| Scope | Destination |
+| --- | --- |
+| project | `<repo>/.claude/skills/folia-migrator` |
+| global | `~/.claude/skills/folia-migrator` |
 
 Claude Code loads a skill from `SKILL.md` inside a skill directory. The documented locations are `~/.claude/skills/<name>/SKILL.md` for personal skills and `.claude/skills/<name>/SKILL.md` for project skills. Source: <https://code.claude.com/docs/en/skills>.
 
+`.claude-plugin/plugin.json` also declares this repository as a Claude Code plugin whose skill lives at `skills/folia-migrator/SKILL.md`.
+
 ### OpenCode
 
-Project scope:
+| Scope | Destination |
+| --- | --- |
+| project | `<repo>/.opencode/skills/folia-migrator` |
+| global | `~/.config/opencode/skills/folia-migrator` |
 
-```bash
-mkdir -p .opencode/skills/folia-migrator
-cp skills/folia-migrator/SKILL.md .opencode/skills/folia-migrator/SKILL.md
-```
-
-Global scope:
-
-```bash
-mkdir -p ~/.config/opencode/skills/folia-migrator
-cp skills/folia-migrator/SKILL.md ~/.config/opencode/skills/folia-migrator/SKILL.md
-```
-
-OpenCode discovers skills in `.opencode/skills/<skill-id>/SKILL.md` and in the global config directory. Source: <https://opencode.ai/docs/skills>.
+OpenCode discovers skills in `.opencode/skills/<skill-id>/SKILL.md` and in the global config directory. Source: <https://opencode.ai/docs/skills>. `examples/opencode.jsonc` is a sample config; JSONC allows comments and trailing commas.
 
 ### Repository skill
 
 The root `SKILL.md` is self-contained. Copy it into an agent that reads a single project instruction file, or point the agent at this repository and ask it to follow `SKILL.md`.
+
+### Skill validation
+
+`scripts/validate_skill.py` checks the frontmatter and body rules used by both skill copies. Without `--root-skill` it requires `name` to match the parent directory; with `--root-skill` it validates a standalone `SKILL.md` such as the repo root copy.
+
+```bash
+python scripts/validate_skill.py skills/folia-migrator
+python scripts/validate_skill.py . --root-skill
+```
+
+It checks the closing frontmatter delimiter, the `name` pattern and 4-64 character length, the 1-1024 character `description` containing `Use when` or `Use for`, a body of at most 500 lines, and non-empty `scripts/`/`references/` directories when present. Exit code is 0 for valid and 1 for invalid. See `references/skill-authoring.md`.
 
 ## Quick start
 
@@ -82,6 +91,9 @@ python scripts/rewrite_links.py . --upstream OWNER/REPO --target YOUR/REPO --app
 
 # Create or verify a fork and prepare GitFile files. Requires clean tree and --yes.
 python scripts/fork.py --repo-dir . --upstream OWNER/REPO --yes
+
+# Optional bytecode lane for a plugin that ships without sources.
+python scripts/pasta.py --jar path/to/Plugin.jar --pasta-jar path/to/Folia-Phantom-CLI-2.0.0.jar
 ```
 
 Analyzer exit codes: `0` no findings, `1` findings, `2` missing directory or invalid arguments.
@@ -159,6 +171,26 @@ gh is not authenticated. Run `gh auth login`, then retry.
 
 PRs opened by the default `GITHUB_TOKEN` do not trigger other workflows. Set `UPDATE_TOKEN` as a fine-grained PAT with `contents: write` and `pull-requests: write` for normal PR checks.
 
+The generated workflow pins `ProjectUnified/GitFile/.github/workflows/update-upstream.yml` by commit SHA: `c41c7726ceada3dba2f9165aba6efe1211d7cd63`. The CI workflow pins `actions/checkout`, `actions/setup-python`, and `actions/setup-java` by commit SHA as well.
+
+`--pasta` enables the optional pasta bytecode lane in `gitfile.json`: it sets `pasta.upstream` to `https://github.com/Summer110622/pasta.git`, adds `pasta.ref` with the tracked ref (`develop` by default), adds `pasta-cli.jar` to `.gitignore`, and writes the pasta attribution into `CREDITS.md`. `--pasta-ref REF` implies `--pasta`; `--pasta` with no ref uses `develop`, and leaving both flags off keeps the lane disabled.
+
+### Pasta bytecode lane (optional)
+
+Source conversion stays the default and is strictly better when plugin sources exist. For a plugin that ships without sources, or when explicitly requested, `scripts/pasta.py` wraps the external MIT-licensed [pasta](https://github.com/Summer110622/pasta) CLI without vendoring its code:
+
+```bash
+# Run an already downloaded pasta CLI JAR against a plugin JAR.
+python scripts/pasta.py --jar path/to/Plugin.jar --pasta-jar path/to/Folia-Phantom-CLI-2.0.0.jar
+
+# Or let the runner download the pinned CLI asset first.
+python scripts/pasta.py --jar path/to/Plugin.jar --download
+```
+
+The runner validates both JAR paths, invokes `java` with the external CLI, and reports the patched artifact (default output directory `patched-plugins/`; override with `--output`). `PASTA_CLI_JAR` can supply the CLI JAR path, and `--pasta-ref` overrides the tracked ref. Pasta's README describes v2.0.0, ASM 9.7, and the CLI asset `Folia-Phantom-CLI-2.0.0.jar`.
+
+Bytecode patching cannot check `SEC001`-`SEC007` and does not prove thread safety. Pasta's own README warns: "Bytecode transformation cannot guarantee that every Bukkit plugin is Folia-safe. Test patched plugins on a staging server before production use." Run the live Folia manual checklist below on the patched JAR. See `references/pasta-integration.md`.
+
 ## Rules
 
 | Rule | Severity | Enforcement | Test |
@@ -194,7 +226,7 @@ python -m pytest -q
 Observed output on Python 3.15.2 with pytest 9.2.0:
 
 ```text
-34 passed, 29 subtests passed in 0.72s
+67 passed, 39 subtests passed in 1.87s
 ```
 
 Timing varies. A `PytestDeprecationWarning` about `asyncio_default_fixture_loop_scope` can appear from an installed `pytest-asyncio` plugin. It comes from the environment, not this project, and does not affect the result.
@@ -231,6 +263,13 @@ Every source below was fetched. Quotes in `SKILL.md`, the references, and this R
 | <https://github.com/upstash/context7> | fetched | Documentation lookup reference |
 | <https://code.claude.com/docs/en/skills> | fetched | Claude Code skill locations |
 | <https://opencode.ai/docs/skills> | fetched | OpenCode skill locations |
+| <https://github.com/Summer110622/pasta> | fetched | pasta bytecode lane, v2.0.0, ASM 9.7, CLI asset, staging-server warning, default branch |
+| <https://github.com/Summer110622/pasta/blob/develop/LICENSE> | fetched | pasta MIT license and copyright holder |
+| <https://code.claude.com/docs/en/plugins-reference> | fetched | `.claude-plugin/plugin.json` manifest fields |
+| <https://opencode.ai/docs/config/> | fetched | OpenCode JSONC config schema and locations |
+| <https://api.github.com/repos/actions/checkout/git/ref/tags/v4> | fetched via `gh api` | `actions/checkout` v4 commit pin |
+| <https://api.github.com/repos/actions/setup-python/git/ref/tags/v5> | fetched via `gh api` | `actions/setup-python` v5 commit pin |
+| <https://api.github.com/repos/actions/setup-java/git/ref/tags/v4> | fetched via `gh api` | `actions/setup-java` v4 commit pin |
 | <https://mcpmarket.com/tools/skills/minecraft-bukkit-pro> | **failed, HTTP 429** | Not used. No content copied. |
 
 Verified quotes:
@@ -241,10 +280,14 @@ Verified quotes:
 - Folia overview: "Folia splits the chunks within all loaded worlds into independently ticking regions so that the regions are ticked independently and in parallel."
 - MineLib `Platform.java`: `FOLIA("io.papermc.paper.threadedregions.RegionizedServer")` with `Class.forName(className)`.
 - GitFile README: `gitfile.json` lives at the project root; `upstream`, `ref`/`refFile` (`upstream.ref`), `patches` (default `patches`), and `upstreamDir` (default `.gitfile/upstream`) are the relevant fields; commands include `gitfile update-ref`, `sync`, `update`, `revert`, `apply`, `status`, and `export`.
+- pasta README: "Bytecode transformation cannot guarantee that every Bukkit plugin is Folia-safe. Test patched plugins on a staging server before production use." The README also describes v2.0.0, ASM 9.7, the CLI asset `Folia-Phantom-CLI-2.0.0.jar`, and the `develop` default branch.
+- pasta LICENSE: "MIT License" and "Copyright (c) 2026 MARVserver".
+- Claude Code plugin reference: a plugin manifest is the `plugin.json` file in a plugin's `.claude-plugin/` directory and carries plugin metadata.
+- OpenCode config reference: supports JSON and JSONC with the `$schema` value `https://opencode.ai/config.json`; global config loads `skills/`.
 
 ### Unverified
 
-- UNVERIFIED: the exact GitHub Actions behavior of `ProjectUnified/GitFile/.github/workflows/update-upstream.yml@main` was not executed. The caller shape comes from the fetched GitFile README.
+- UNVERIFIED: the exact GitHub Actions behavior of the pinned `ProjectUnified/GitFile/.github/workflows/update-upstream.yml@c41c7726ceada3dba2f9165aba6efe1211d7cd63` was not executed. The caller shape comes from the fetched GitFile README.
 - UNVERIFIED: no real fork, push, or pull request was run against GitHub. The fork tests use fake runners.
 - UNVERIFIED: no plugin was executed on a live Folia server. Runtime safety needs the checklist below.
 - UNVERIFIED: the mcpmarket `minecraft-bukkit-pro` page was not read because the fetch returned HTTP 429.
@@ -292,5 +335,6 @@ MIT. See [LICENSE](LICENSE).
 - [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) `security-guidance`, `code-review`, and `feature-dev` for review and workflow structure.
 - [obra/superpowers](https://github.com/obra/superpowers) for skill conventions.
 - [upstash/context7](https://github.com/upstash/context7) for documentation lookup reference.
+- [Summer110622/pasta](https://github.com/Summer110622/pasta) (MIT, Copyright (c) 2026 MARVserver) for the optional external bytecode patching lane. pasta code is not vendored.
 
 No third-party skill text was copied. The mcpmarket page returned HTTP 429 and was not used.

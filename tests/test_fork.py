@@ -155,7 +155,10 @@ class GeneratedFilesTests(unittest.TestCase):
             self.assertTrue((base / "patches").is_dir())
             self.assertIn(".gitfile/", (base / ".gitignore").read_text(encoding="utf-8").splitlines())
             workflow = (base / ".github" / "workflows" / "update-upstream.yml").read_text(encoding="utf-8")
-            self.assertIn("ProjectUnified/GitFile/.github/workflows/update-upstream.yml@main", workflow)
+            self.assertIn(
+                "ProjectUnified/GitFile/.github/workflows/update-upstream.yml@c41c7726ceada3dba2f9165aba6efe1211d7cd63",
+                workflow,
+            )
             self.assertIn("UPDATE_TOKEN", workflow)
             credits = (base / "CREDITS.md").read_text(encoding="utf-8")
             self.assertIn("ProjectUnified/MineLib", credits)
@@ -176,6 +179,39 @@ class GeneratedFilesTests(unittest.TestCase):
         text = fork.workflow_text()
         self.assertIn("GITHUB_TOKEN", text)
         self.assertIn("do not trigger", text)
+
+    def test_gitfile_config_has_no_pasta_lane_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "src").mkdir()
+            config = fork.build_gitfile_config(base, "ProjectUnified/MineLib")
+            self.assertNotIn("pasta", config)
+
+    def test_pasta_lane_in_gitfile_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "src").mkdir()
+            config = fork.build_gitfile_config(base, "ProjectUnified/MineLib", "develop")
+            self.assertEqual(
+                config["pasta"],
+                {
+                    "upstream": "https://github.com/Summer110622/pasta.git",
+                    "ref": "develop",
+                    "refFile": "pasta.ref",
+                },
+            )
+
+    def test_write_fork_files_records_pasta_ref_gitignore_and_credit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "src").mkdir()
+            fork.write_fork_files(base, "ProjectUnified/MineLib", "me/MineLib", "abc123", "MIT", ["alice"], "develop")
+            self.assertEqual((base / "pasta.ref").read_text(encoding="utf-8"), "develop\n")
+            self.assertIn("pasta-cli.jar", (base / ".gitignore").read_text(encoding="utf-8").splitlines())
+            credits = (base / "CREDITS.md").read_text(encoding="utf-8")
+            self.assertIn("Summer110622/pasta", credits)
+            self.assertIn("Copyright (c) 2026 MARVserver", credits)
+            self.assertIn("MIT", credits)
 
 
 class MainFlowTests(unittest.TestCase):
@@ -224,6 +260,49 @@ class MainFlowTests(unittest.TestCase):
                 code = fork.main(["--repo-dir", tmp, "--upstream", "bad", "--yes"])
             self.assertEqual(code, 2)
             self.assertIn("OWNER/REPO", err.getvalue())
+
+    def test_invalid_pasta_ref_exits_2(self) -> None:
+        for bad in ("bad ref", "../evil", "-flag"):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = fork.main(
+                        ["--repo-dir", tmp, "--upstream", "ProjectUnified/MineLib", "--yes", f"--pasta-ref={bad}"]
+                    )
+                self.assertEqual(code, 2)
+                self.assertIn("Invalid --pasta-ref", err.getvalue())
+
+    def _run_main_capturing_pasta_ref(self, extra: list[str]) -> str | None:
+        captured: dict[str, str | None] = {}
+
+        def fake_write(root, upstream, target, ref, license_spdx, authors, pasta_ref=None):
+            captured["pasta_ref"] = pasta_ref
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._git_dir(Path(tmp))
+            with mock.patch.object(fork, "check_auth", return_value=True), \
+                 mock.patch.object(fork, "git_is_clean", return_value=True), \
+                 mock.patch.object(fork, "ensure_fork", return_value=("me/MineLib", "me")), \
+                 mock.patch.object(fork, "configure_remotes"), \
+                 mock.patch.object(fork, "upstream_metadata", return_value=("MIT", ["alice"])), \
+                 mock.patch.object(fork, "resolve_upstream_ref", return_value="abc123"), \
+                 mock.patch.object(fork, "plan_rewrite", return_value=[]), \
+                 mock.patch.object(fork, "unified_diffs", return_value=""), \
+                 mock.patch.object(fork, "write_fork_files", side_effect=fake_write), \
+                 mock.patch.object(fork, "_must"), \
+                 mock.patch.object(fork, "push_to_fork"):
+                code = fork.main(["--repo-dir", str(base), "--upstream", "ProjectUnified/MineLib", "--yes", *extra])
+        self.assertEqual(code, 0)
+        return captured["pasta_ref"]
+
+    def test_pasta_flag_uses_default_develop_ref(self) -> None:
+        self.assertEqual(self._run_main_capturing_pasta_ref(["--pasta"]), "develop")
+
+    def test_pasta_ref_implies_pasta_lane(self) -> None:
+        self.assertEqual(self._run_main_capturing_pasta_ref(["--pasta-ref", "v2.0.0"]), "v2.0.0")
+
+    def test_no_pasta_flag_keeps_lane_off(self) -> None:
+        self.assertIsNone(self._run_main_capturing_pasta_ref([]))
 
 
 if __name__ == "__main__":

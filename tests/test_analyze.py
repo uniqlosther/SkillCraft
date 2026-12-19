@@ -19,6 +19,8 @@ EXPECTED = {
     "zero-delay": {"FOLIA004"},
     "shared-state": {"FOLIA005"},
     "missing-platform-fallback": {"FOLIA006"},
+    "scattered-schedulers": {"FOLIA007"},
+    "entity-validity": {"FOLIA010"},
     "missing-permission": {"SEC001", "SEC007"},
     "unsafe-input": {"SEC002"},
     "nms-access": {"FOLIA008"},

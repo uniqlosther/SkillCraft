@@ -1,0 +1,10 @@
+// Example OpenCode configuration for loading folia-migrator from this repo.
+// Copy to opencode.json or opencode.jsonc in your project, or point directly
+// at the installed skill directory.
+{
+  "$schema": "https://opencode.ai/config.json",
+  // OpenCode loads skills from skills/<name>/SKILL.md automatically.
+  // To use the installed copy instead, run:
+  //   python scripts/install_skill.py --target opencode --scope project
+  "instructions": ["references/migration-patterns.md", "references/pasta-integration.md"],
+}

@@ -1,0 +1,5 @@
+name: EntityValidity
+version: 1.0.0
+main: dev.example.entityval.EntityValidityPlugin
+api-version: '1.21'
+folia-supported: true

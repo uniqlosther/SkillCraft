@@ -123,19 +123,34 @@ def configure_remotes(root: Path, upstream: str, target: str, run: Runner = run_
     _must(["gh", "repo", "set-default", target], cwd=root, run=run)
 
 
-def build_gitfile_config(root: Path, upstream: str) -> dict[str, object]:
+PASTA_UPSTREAM = "https://github.com/Summer110622/pasta.git"
+PASTA_DEFAULT_REF = "develop"
+# Git ref used by GitFile: reject traversal, leading dashes, and empty segments.
+PASTA_REF_RE = re.compile(r"(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._/-]*")
+PASTA_CREDIT = (
+    "\n## pasta (optional bytecode lane)\n\n"
+    "pasta is MIT licensed, Copyright (c) 2026 MARVserver, and maintained independently at "
+    "[`Summer110622/pasta`](https://github.com/Summer110622/pasta). "
+    "Its JAR is downloaded, never committed: bytecode patching does not prove thread safety on Folia.\n"
+)
+
+
+def build_gitfile_config(root: Path, upstream: str, pasta_ref: str | None = None) -> dict[str, object]:
     sources: list[list[str]] = []
     for candidate in ("src", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"):
         if (root / candidate).exists():
             sources.append([candidate, candidate])
     if not sources:
         raise RuntimeError("No `src` tree or build file found for GitFile sources mapping.")
-    return {
+    config: dict[str, object] = {
         "upstream": f"https://github.com/{upstream}.git",
         "refFile": "upstream.ref",
         "sources": sources,
         "patches": "patches",
     }
+    if pasta_ref:
+        config["pasta"] = {"upstream": PASTA_UPSTREAM, "ref": pasta_ref, "refFile": "pasta.ref"}
+    return config
 
 
 def resolve_upstream_ref(root: Path, upstream: str, run: Runner = run_command) -> str:
@@ -175,7 +190,7 @@ def workflow_text() -> str:
         "  pull-requests: write\n\n"
         "jobs:\n"
         "  update:\n"
-        "    uses: ProjectUnified/GitFile/.github/workflows/update-upstream.yml@main\n"
+        "    uses: ProjectUnified/GitFile/.github/workflows/update-upstream.yml@c41c7726ceada3dba2f9165aba6efe1211d7cd63\n"
         "    secrets: inherit\n\n"
         "# Uses GITHUB_TOKEN by default. PRs opened with GITHUB_TOKEN do not trigger\n"
         "# other workflows, so set UPDATE_TOKEN (fine-grained PAT with contents: write,\n"
@@ -190,23 +205,29 @@ def write_fork_files(
     upstream_ref: str,
     license_spdx: str,
     authors: list[str],
+    pasta_ref: str | None = None,
 ) -> None:
-    config = build_gitfile_config(root, upstream)
+    config = build_gitfile_config(root, upstream, pasta_ref)
     (root / "gitfile.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8", newline="\n")
     (root / "upstream.ref").write_text(upstream_ref + "\n", encoding="utf-8", newline="\n")
+    if pasta_ref:
+        (root / "pasta.ref").write_text(pasta_ref + "\n", encoding="utf-8", newline="\n")
     (root / "patches").mkdir(exist_ok=True)
     gitignore = root / ".gitignore"
     existing = gitignore.read_text(encoding="utf-8") if gitignore.is_file() else ""
     lines = existing.splitlines()
     if ".gitfile/" not in lines:
         lines.append(".gitfile/")
+    if pasta_ref and "pasta-cli.jar" not in lines:
+        lines.append("pasta-cli.jar")
     gitignore.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8", newline="\n")
     workflow = root / ".github" / "workflows" / "update-upstream.yml"
     workflow.parent.mkdir(parents=True, exist_ok=True)
     workflow.write_text(workflow_text(), encoding="utf-8", newline="\n")
-    (root / "CREDITS.md").write_text(
-        credits_text(upstream, target, license_spdx, authors), encoding="utf-8", newline="\n"
-    )
+    credits = credits_text(upstream, target, license_spdx, authors)
+    if pasta_ref:
+        credits += PASTA_CREDIT
+    (root / "CREDITS.md").write_text(credits, encoding="utf-8", newline="\n")
 
 
 def push_to_fork(root: Path, branch: str, run: Runner = run_command) -> None:
@@ -224,10 +245,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--upstream", required=True, help="Upstream OWNER/REPO")
     parser.add_argument("--fork-name", default=None, help="Optional new fork repository name")
     parser.add_argument("--yes", action="store_true", help="Confirm creating the fork and pushing")
+    parser.add_argument(
+        "--pasta",
+        action="store_true",
+        help="Also record the optional pasta bytecode-patch lane in the fork (ref defaults to develop)",
+    )
+    parser.add_argument("--pasta-ref", default=None, help="Pinned pasta git ref; implies --pasta")
     args = parser.parse_args(argv)
     try:
         upstream = validate_repo(args.upstream, "upstream")
         fork_name = validate_name(args.fork_name) if args.fork_name else None
+        pasta_ref = args.pasta_ref or (PASTA_DEFAULT_REF if args.pasta else None)
+        if pasta_ref is not None and not PASTA_REF_RE.fullmatch(pasta_ref):
+            raise ValueError(f"Invalid --pasta-ref: {pasta_ref!r}")
         root = args.repo_dir.resolve()
         if not root.is_dir() or not (root / ".git").exists():
             raise RuntimeError(f"Not a git checkout: {root}")
@@ -249,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(diff)
         if planned:
             apply_rewrite(planned)
-        write_fork_files(root, upstream, target, upstream_ref, license_spdx, authors)
+        write_fork_files(root, upstream, target, upstream_ref, license_spdx, authors, pasta_ref)
         _must(["git", "add", "-A"], cwd=root)
         if run_command(["git", "diff", "--cached", "--quiet"], cwd=root).returncode != 0:
             _must(["git", "commit", "-m", "Prepare managed fork for Folia migration"], cwd=root)

@@ -29,8 +29,11 @@ Run these phases in order:
 10. **Optional Fork** - only with explicit confirmation, authenticated `gh`, and a clean checkout:
     ```bash
     python scripts/fork.py --repo-dir . --upstream OWNER/REPO --yes
+    python scripts/fork.py --repo-dir . --upstream OWNER/REPO --pasta --yes
     ```
-    Creates the fork, configures `origin`/`upstream`, writes `gitfile.json`, `upstream.ref`, `patches/`, `.gitignore` (`.gitfile/`), the reusable `update-upstream.yml` caller workflow, and `CREDITS.md`; previews and applies link rewrites; commits and pushes without force. Uses `gitfile update-ref` if available, otherwise falls back to `git ls-remote https://github.com/<upstream>.git HEAD`.
+    Creates the fork, configures `origin`/`upstream`, writes `gitfile.json`, `upstream.ref`, `patches/`, `.gitignore` (`.gitfile/`), the reusable `update-upstream.yml` caller workflow, and `CREDITS.md`; previews and applies link rewrites; commits and pushes without force. Uses `gitfile update-ref` if available, otherwise falls back to `git ls-remote https://github.com/<upstream>.git HEAD`. `--pasta` enables the pasta bytecode lane in `gitfile.json`, adds `pasta.ref` and `pasta-cli.jar` to `.gitignore`, and writes `pasta` attribution into `CREDITS.md`; `--pasta-ref REF` implies `--pasta`.
+
+Optional bytecode lane: when a plugin ships without sources, or the user explicitly asks for pasta, run `python scripts/pasta.py --jar path/to/Plugin.jar --pasta-jar path/to/Folia-Phantom-CLI-2.0.0.jar` (or `--download`). This wraps the external MIT-licensed pasta tool and does not vendor it. Bytecode patching cannot check `SEC001`-`SEC007` and does not prove thread safety; the patched JAR still needs the live Folia manual checklist. Source conversion remains the default when sources exist. See `references/pasta-integration.md`.
 
 ## Reference files
 
@@ -39,7 +42,9 @@ When the full repository is present, read:
 - `references/folia-api-cheatsheet.md`
 - `references/migration-patterns.md`
 - `references/security-checklist.md`
-- `scripts/analyze.py`, `scripts/rewrite_links.py`, `scripts/fork.py`
+- `references/pasta-integration.md`
+- `references/skill-authoring.md`
+- `scripts/analyze.py`, `scripts/rewrite_links.py`, `scripts/fork.py`, `scripts/pasta.py`, `scripts/validate_skill.py`, `scripts/install_skill.py`
 
 ## Sources
 
@@ -58,3 +63,6 @@ When the full repository is present, read:
 - Anthropic feature-dev: https://github.com/anthropics/claude-plugins-official/tree/main/plugins/feature-dev
 - superpowers: https://github.com/obra/superpowers
 - context7: https://github.com/upstash/context7
+- pasta (MIT, Copyright (c) 2026 MARVserver): https://github.com/Summer110622/pasta and https://github.com/Summer110622/pasta/blob/develop/LICENSE
+- Claude Code plugin reference: https://code.claude.com/docs/en/plugins-reference
+- OpenCode config reference: https://opencode.ai/docs/config/

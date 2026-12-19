@@ -143,7 +143,19 @@ If `gitfile` is not on PATH, `fork.py` falls back to `git ls-remote https://gith
 gh is not authenticated. Run `gh auth login`, then retry.
 ```
 
-GitFile's config uses `upstream`, `refFile: upstream.ref`, `sources`, and `patches/`. The workflow uses `ProjectUnified/GitFile/.github/workflows/update-upstream.yml@main`. PRs opened with the default `GITHUB_TOKEN` do not trigger other workflows; set `UPDATE_TOKEN` (fine-grained PAT with `contents: write`, `pull-requests: write`) for normal PR checks.
+GitFile's config uses `upstream`, `refFile: upstream.ref`, `sources`, and `patches/`. The workflow is pinned by commit SHA: `ProjectUnified/GitFile/.github/workflows/update-upstream.yml@c41c7726ceada3dba2f9165aba6efe1211d7cd63`. PRs opened with the default `GITHUB_TOKEN` do not trigger other workflows; set `UPDATE_TOKEN` (fine-grained PAT with `contents: write`, `pull-requests: write`) for normal PR checks.
+
+## Optional bytecode lane (pasta)
+
+Source conversion is the default and is strictly better when sources exist. For a plugin that ships without sources, or when explicitly requested, `scripts/pasta.py` wraps the external MIT-licensed [pasta](https://github.com/Summer110622/pasta) CLI. This repository does not vendor pasta; invoke it externally and keep its attribution.
+
+```bash
+python scripts/pasta.py --jar path/to/Plugin.jar --pasta-jar path/to/Folia-Phantom-CLI-2.0.0.jar
+```
+
+The runner validates that both JARs exist, runs the external CLI with `java`, and reports the produced artifact. `--download` fetches the pinned CLI asset (default tag `v2.0.0`, branch `develop`; override with `--pasta-ref`). Bytecode patching cannot check `SEC001`-`SEC007` and does not prove thread safety: the patched JAR still needs the live Folia manual checklist in `README.md`. See `references/pasta-integration.md`.
+
+For a fork, add `--pasta` to record the pasta lane in `gitfile.json` with `pasta-cli.jar` ignored; `--pasta-ref` implies `--pasta` and sets the tracked ref (`develop` by default).
 
 ## Sources
 
@@ -162,3 +174,6 @@ GitFile's config uses `upstream`, `refFile: upstream.ref`, `sources`, and `patch
 - Anthropic feature-dev: https://github.com/anthropics/claude-plugins-official/tree/main/plugins/feature-dev
 - superpowers: https://github.com/obra/superpowers
 - context7: https://github.com/upstash/context7
+- pasta (MIT, Copyright (c) 2026 MARVserver): https://github.com/Summer110622/pasta and https://github.com/Summer110622/pasta/blob/develop/LICENSE
+- Claude Code plugin reference: https://code.claude.com/docs/en/plugins-reference
+- OpenCode config reference: https://opencode.ai/docs/config/

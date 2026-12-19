@@ -1,0 +1,16 @@
+{
+  "name": "folia-migrator",
+  "version": "2.0.0",
+  "description": "Make Bukkit, Paper, and Spigot Minecraft plugins Folia-supported; optionally patch compiled JARs with pasta and prepare a managed GitHub fork with GitFile.",
+  "author": {
+    "name": "uniqlovedb4",
+    "url": "https://github.com/uniqlovedb4"
+  },
+  "homepage": "https://github.com/uniqlovedb4/folia-migrator",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uniqlovedb4/folia-migrator.git"
+  },
+  "license": "MIT",
+  "keywords": ["minecraft", "folia", "paper", "bukkit", "migration", "skill"]
+}
