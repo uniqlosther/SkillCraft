@@ -183,11 +183,13 @@ Source conversion stays the default and is strictly better when plugin sources e
 # Run an already downloaded pasta CLI JAR against a plugin JAR.
 python scripts/pasta.py --jar path/to/Plugin.jar --pasta-jar path/to/Folia-Phantom-CLI-2.0.0.jar
 
-# Or let the runner download the pinned CLI asset first.
-python scripts/pasta.py --jar path/to/Plugin.jar --download
+# Or let the runner download the CLI asset first.
+python scripts/pasta.py --jar path/to/Plugin.jar --download https://github.com/Summer110622/pasta/releases/download/v2.0.0/Folia-Phantom-CLI-2.0.0.jar
 ```
 
-The runner validates both JAR paths, invokes `java` with the external CLI, and reports the patched artifact (default output directory `patched-plugins/`; override with `--output`). `PASTA_CLI_JAR` can supply the CLI JAR path, and `--pasta-ref` overrides the tracked ref. Pasta's README describes v2.0.0, ASM 9.7, and the CLI asset `Folia-Phantom-CLI-2.0.0.jar`.
+The runner validates both JAR paths, invokes `java` with the external CLI, and reports the patched artifact (default output directory `patched-plugins/`; override with `--output`). `PASTA_CLI_JAR` can supply the CLI JAR path. Pasta's README describes v2.0.0, ASM 9.7, and the CLI asset `Folia-Phantom-CLI-2.0.0.jar`.
+
+UNVERIFIED: `scripts/pasta.py` was not run against a real external pasta CLI JAR; tests use a fake `java` runner and temporary JARs.
 
 Bytecode patching cannot check `SEC001`-`SEC007` and does not prove thread safety. Pasta's own README warns: "Bytecode transformation cannot guarantee that every Bukkit plugin is Folia-safe. Test patched plugins on a staging server before production use." Run the live Folia manual checklist below on the patched JAR. See `references/pasta-integration.md`.
 
@@ -242,7 +244,7 @@ javac -encoding UTF-8 --release 21 -Xlint:all -cp paper-api.jar \
 
 ## Sources
 
-Every source below was fetched. Quotes in `SKILL.md`, the references, and this README come from the fetched text.
+Sources with status `fetched` were retrieved and quoted below; the failed source keeps its failure line.
 
 | Source | Status | Used for |
 | --- | --- | --- |
