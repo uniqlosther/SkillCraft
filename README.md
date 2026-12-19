@@ -1,4 +1,4 @@
-# folia-migrator
+# skillcraft
 
 An agent skill that makes Bukkit, Paper, and Spigot Minecraft plugins run on Folia.
 
@@ -26,7 +26,7 @@ The output is one build that supports Paper, Folia, and Spigot. Folia is detecte
 
 ## Install
 
-`scripts/install_skill.py` copies `skills/folia-migrator/SKILL.md` plus this repository's `scripts/` and `references/` into the computed skill directory. It prints every destination and never writes outside it.
+`scripts/install_skill.py` copies `skills/skillcraft/SKILL.md` plus this repository's `scripts/` and `references/` into the computed skill directory. It prints every destination and never writes outside it.
 
 ```bash
 # Claude Code, project scope.
@@ -43,19 +43,19 @@ python scripts/install_skill.py --target all --scope project --dry-run
 
 | Scope | Destination |
 | --- | --- |
-| project | `<repo>/.claude/skills/folia-migrator` |
-| global | `~/.claude/skills/folia-migrator` |
+| project | `<repo>/.claude/skills/skillcraft` |
+| global | `~/.claude/skills/skillcraft` |
 
 Claude Code loads a skill from `SKILL.md` inside a skill directory. The documented locations are `~/.claude/skills/<name>/SKILL.md` for personal skills and `.claude/skills/<name>/SKILL.md` for project skills. Source: <https://code.claude.com/docs/en/skills>.
 
-`.claude-plugin/plugin.json` also declares this repository as a Claude Code plugin whose skill lives at `skills/folia-migrator/SKILL.md`.
+`.claude-plugin/plugin.json` also declares this repository as a Claude Code plugin whose skill lives at `skills/skillcraft/SKILL.md`.
 
 ### OpenCode
 
 | Scope | Destination |
 | --- | --- |
-| project | `<repo>/.opencode/skills/folia-migrator` |
-| global | `~/.config/opencode/skills/folia-migrator` |
+| project | `<repo>/.opencode/skills/skillcraft` |
+| global | `~/.config/opencode/skills/skillcraft` |
 
 OpenCode discovers skills in `.opencode/skills/<skill-id>/SKILL.md` and in the global config directory. Source: <https://opencode.ai/docs/skills>. `examples/opencode.jsonc` is a sample config; JSONC allows comments and trailing commas.
 
@@ -68,7 +68,7 @@ The root `SKILL.md` is self-contained. Copy it into an agent that reads a single
 `scripts/validate_skill.py` checks the frontmatter and body rules used by both skill copies. Without `--root-skill` it requires `name` to match the parent directory; with `--root-skill` it validates a standalone `SKILL.md` such as the repo root copy.
 
 ```bash
-python scripts/validate_skill.py skills/folia-migrator
+python scripts/validate_skill.py skills/skillcraft
 python scripts/validate_skill.py . --root-skill
 ```
 

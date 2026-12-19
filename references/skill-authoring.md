@@ -8,9 +8,9 @@ skill copies and how `scripts/validate_skill.py` checks them.
 | File | Purpose |
 |---|---|
 | `SKILL.md` (repo root) | Full self-contained skill text. Name need not match the repository folder name. |
-| `skills/folia-migrator/SKILL.md` | Installable copy. Its parent directory name must equal the frontmatter `name`. |
+| `skills/skillcraft/SKILL.md` | Installable copy. Its parent directory name must equal the frontmatter `name`. |
 
-Both carry the same `name: folia-migrator` and trigger phrases so a host that
+Both carry the same `name: skillcraft` and trigger phrases so a host that
 loads either copy sees the same skill.
 
 ## Frontmatter rules
@@ -32,7 +32,7 @@ splits key from value).
 ## Validate
 
 ```bash
-python scripts/validate_skill.py skills/folia-migrator
+python scripts/validate_skill.py skills/skillcraft
 python scripts/validate_skill.py . --root-skill
 ```
 
@@ -49,14 +49,14 @@ python scripts/install_skill.py --target all --scope global --dry-run
 
 | Target | Project destination | Global destination |
 |---|---|---|
-| `claude-code` | `<repo>/.claude/skills/folia-migrator` | `~/.claude/skills/folia-migrator` |
-| `opencode` | `<repo>/.opencode/skills/folia-migrator` | `~/.config/opencode/skills/folia-migrator` |
+| `claude-code` | `<repo>/.claude/skills/skillcraft` | `~/.claude/skills/skillcraft` |
+| `opencode` | `<repo>/.opencode/skills/skillcraft` | `~/.config/opencode/skills/skillcraft` |
 
 - `--target all` installs both. With `--scope project`, if `<repo>/.agents/`
-  already exists it also installs to `<repo>/.agents/skills/folia-migrator`.
+  already exists it also installs to `<repo>/.agents/skills/skillcraft`.
 - `--repo-root` selects the source repository (default `.`).
 - `--dry-run` prints destinations without writing.
-- Each install copies `skills/folia-migrator/SKILL.md` as `SKILL.md` and copies
+- Each install copies `skills/skillcraft/SKILL.md` as `SKILL.md` and copies
   the repository's `scripts/` and `references/` trees beside it.
 - The installer only writes under the computed destination; it does not delete
   existing files.
@@ -64,7 +64,7 @@ python scripts/install_skill.py --target all --scope global --dry-run
 ## Host packaging files
 
 - `.claude-plugin/plugin.json` declares this repo as a Claude Code plugin whose
-  skill lives at `skills/folia-migrator/SKILL.md`.
+  skill lives at `skills/skillcraft/SKILL.md`.
 - `examples/opencode.jsonc` is a sample OpenCode config showing the `skills/`
   directory is loaded from the repository or install path. JSONC allows
   comments and trailing commas.

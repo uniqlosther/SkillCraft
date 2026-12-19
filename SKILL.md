@@ -1,9 +1,9 @@
 ---
-name: folia-migrator
+name: skillcraft
 description: Make Bukkit, Paper, and Spigot Minecraft plugins Folia-supported. Use when asked to "make this plugin Folia-supported", "port to Folia", or "fix Folia compatibility" - scans the source for legacy schedulers, synchronous teleports, shared static state, missing platform fallback, hot events, and security gaps; rewrites the code using Paper/Folia APIs with Spigot fallback; verifies with tests and a manual Folia checklist; optionally prepares a managed GitHub fork with GitFile.
 ---
 
-# folia-migrator
+# skillcraft
 
 Use this skill for any of these requests:
 

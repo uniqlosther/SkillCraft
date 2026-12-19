@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the folia-migrator skill into Claude Code or OpenCode.
+"""Install the skillcraft skill into Claude Code or OpenCode.
 
 Standard library only. Copies SKILL.md plus the repository's scripts/ and
 references/ into the computed destination. Never writes outside that
@@ -16,7 +16,7 @@ import shutil
 import sys
 from pathlib import Path
 
-SKILL_NAME = "folia-migrator"
+SKILL_NAME = "skillcraft"
 TARGETS = ("claude-code", "opencode")
 
 
@@ -75,7 +75,7 @@ def install(repo_root: Path, target: str, scope: str, dry_run: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Install folia-migrator into a skill directory.")
+    parser = argparse.ArgumentParser(description="Install skillcraft into a skill directory.")
     parser.add_argument("--target", choices=(*TARGETS, "all"), default="all")
     parser.add_argument("--scope", choices=("project", "global"), default="project")
     parser.add_argument("--repo-root", type=Path, default=Path("."))

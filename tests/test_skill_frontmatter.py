@@ -35,7 +35,7 @@ def write_skill(base: Path, name: str, text: str) -> Path:
 
 class ValidatorTests(unittest.TestCase):
     def test_repository_skill_is_valid(self) -> None:
-        self.assertEqual(validate_skill.validate(ROOT / "skills" / "folia-migrator"), [])
+        self.assertEqual(validate_skill.validate(ROOT / "skills" / "skillcraft"), [])
 
     def test_root_skill_is_valid_with_flag(self) -> None:
         self.assertEqual(validate_skill.validate(ROOT / "SKILL.md", root_skill=True), [])
@@ -123,7 +123,7 @@ class ValidatorTests(unittest.TestCase):
     def test_cli_exit_codes(self) -> None:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            self.assertEqual(validate_skill.main([str(ROOT / "skills" / "folia-migrator")]), 0)
+            self.assertEqual(validate_skill.main([str(ROOT / "skills" / "skillcraft")]), 0)
         self.assertIn("OK", out.getvalue())
         with tempfile.TemporaryDirectory() as tmp:
             skill = write_skill(Path(tmp), "demo-skill", "# no frontmatter\n")
@@ -136,7 +136,7 @@ class ValidatorTests(unittest.TestCase):
 class InstallerTests(unittest.TestCase):
     def make_repo(self, base: Path) -> Path:
         repo = base / "repo"
-        skill = repo / "skills" / "folia-migrator"
+        skill = repo / "skills" / "skillcraft"
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text(VALID, encoding="utf-8")
         (repo / "scripts").mkdir()
@@ -149,11 +149,11 @@ class InstallerTests(unittest.TestCase):
         repo = Path("/work/repo")
         self.assertEqual(
             install_skill.destinations("claude-code", "project", repo),
-            [repo / ".claude" / "skills" / "folia-migrator"],
+            [repo / ".claude" / "skills" / "skillcraft"],
         )
         self.assertEqual(
             install_skill.destinations("opencode", "project", repo),
-            [repo / ".opencode" / "skills" / "folia-migrator"],
+            [repo / ".opencode" / "skills" / "skillcraft"],
         )
         self.assertEqual(len(install_skill.destinations("all", "project", repo)), 2)
 
@@ -161,11 +161,11 @@ class InstallerTests(unittest.TestCase):
         home = Path.home()
         self.assertEqual(
             install_skill.destinations("claude-code", "global", Path("/work/repo")),
-            [home / ".claude" / "skills" / "folia-migrator"],
+            [home / ".claude" / "skills" / "skillcraft"],
         )
         self.assertEqual(
             install_skill.destinations("opencode", "global", Path("/work/repo")),
-            [home / ".config" / "opencode" / "skills" / "folia-migrator"],
+            [home / ".config" / "opencode" / "skills" / "skillcraft"],
         )
 
     def test_dry_run_writes_nothing(self) -> None:
@@ -187,7 +187,7 @@ class InstallerTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 code = install_skill.main(["--target", "claude-code", "--repo-root", str(repo)])
             self.assertEqual(code, 0)
-            dest = repo / ".claude" / "skills" / "folia-migrator"
+            dest = repo / ".claude" / "skills" / "skillcraft"
             self.assertTrue((dest / "SKILL.md").is_file())
             self.assertTrue((dest / "scripts" / "tool.py").is_file())
             self.assertTrue((dest / "references" / "note.md").is_file())

@@ -40,7 +40,7 @@ def cache_path() -> Path:
     """Default download target. Kept outside the repo so JARs are never committed."""
     base = os.environ.get("XDG_CACHE_HOME")
     root = Path(base) if base else Path.home() / ".cache"
-    return root / "folia-migrator" / PASTA_ASSET
+    return root / "skillcraft" / PASTA_ASSET
 
 
 def resolve_pasta_jar(explicit: Path | None) -> Path | None:

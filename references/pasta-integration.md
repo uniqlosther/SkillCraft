@@ -12,7 +12,7 @@ externally supplied CLI JAR and reports what was produced.
 - Default tracked ref: `develop` (the upstream default branch)
 - Release referenced by this repo's default asset name: v2.0.0, ASM 9.7,
   CLI asset `Folia-Phantom-CLI-2.0.0.jar`
-- pasta is maintained independently of folia-migrator; report pasta bugs
+- pasta is maintained independently of skillcraft; report pasta bugs
   upstream.
 
 ## When to use this lane
@@ -55,7 +55,7 @@ python scripts/pasta.py \
 |---|---|
 | `--jar PATH` | Compiled plugin JAR to patch. Required. |
 | `--pasta-jar PATH` | pasta CLI JAR. Falls back to `PASTA_CLI_JAR`. |
-| `--download URL` | Fetch the pasta CLI JAR from this URL before patching. The only network access the script performs. Without `--pasta-jar` or `PASTA_CLI_JAR`, the download goes to `$XDG_CACHE_HOME/folia-migrator/Folia-Phantom-CLI-2.0.0.jar` (default `~/.cache/...`) so JARs never land in the repo. |
+| `--download URL` | Fetch the pasta CLI JAR from this URL before patching. The only network access the script performs. Without `--pasta-jar` or `PASTA_CLI_JAR`, the download goes to `$XDG_CACHE_HOME/skillcraft/Folia-Phantom-CLI-2.0.0.jar` (default `~/.cache/...`) so JARs never land in the repo. |
 | `--output DIR` | Output directory. Default `patched-plugins`. |
 | `--java EXE` | Java executable. Default `java`. |
 

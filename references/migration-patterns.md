@@ -1,6 +1,6 @@
 # Migration patterns
 
-Concrete before/after patterns used by `folia-migrator` conversion. Each pattern maps to an analyzer rule so a conversion can be checked mechanically.
+Concrete before/after patterns used by `skillcraft` conversion. Each pattern maps to an analyzer rule so a conversion can be checked mechanically.
 
 ## 1. Add the Folia descriptor flag (`FOLIA001`)
 

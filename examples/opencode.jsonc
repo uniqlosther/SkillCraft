@@ -1,4 +1,4 @@
-// Example OpenCode configuration for loading folia-migrator from this repo.
+// Example OpenCode configuration for loading skillcraft from this repo.
 // Copy to opencode.json or opencode.jsonc in your project, or point directly
 // at the installed skill directory.
 {

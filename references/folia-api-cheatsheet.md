@@ -1,6 +1,6 @@
 # Folia API cheatsheet
 
-Reference for the `folia-migrator` workflow. Sources: PaperMC docs `paper/dev/folia-support`, `paper/dev/api/scheduler`, `paper/dev/entity-teleport`, `folia/reference/overview`, and the Folia README. Quotes are copied from the fetched files; see `README.md` for URLs and fetch status.
+Reference for the `skillcraft` workflow. Sources: PaperMC docs `paper/dev/folia-support`, `paper/dev/api/scheduler`, `paper/dev/entity-teleport`, `folia/reference/overview`, and the Folia README. Quotes are copied from the fetched files; see `README.md` for URLs and fetch status.
 
 ## What Folia changes
 

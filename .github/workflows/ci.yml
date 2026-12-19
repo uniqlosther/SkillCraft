@@ -25,7 +25,7 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
       - name: Validate skill frontmatter
-        run: python scripts/validate_skill.py skills/folia-migrator
+        run: python scripts/validate_skill.py skills/skillcraft
       - name: Validate root skill
         run: python scripts/validate_skill.py . --root-skill
       - name: Installer dry run (all targets)
