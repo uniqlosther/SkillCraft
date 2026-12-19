@@ -41,7 +41,13 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(validate_skill.validate(ROOT / "SKILL.md", root_skill=True), [])
 
     def test_root_skill_without_flag_reports_name_mismatch(self) -> None:
-        errors = validate_skill.validate(ROOT / "SKILL.md")
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = write_skill(
+                Path(tmp),
+                "not-the-skill-name",
+                (ROOT / "SKILL.md").read_text(encoding="utf-8"),
+            )
+            errors = validate_skill.validate(skill / "SKILL.md")
         self.assertTrue(any("parent directory" in error for error in errors))
 
     def test_valid_minimal_skill(self) -> None:
