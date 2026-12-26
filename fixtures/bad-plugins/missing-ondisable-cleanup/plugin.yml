@@ -1,0 +1,5 @@
+name: MissingOndisableCleanupPlugin
+version: 1.0.0
+main: dev.example.missing-ondisable-cleanup.MissingOndisableCleanupPlugin
+api-version: '1.21'
+folia-supported: true

@@ -284,3 +284,40 @@ Validate before any file, command, network, or numeric sink. Prefer allowlists o
 3. Run the analyzer again; aim for zero findings or a written justification per remaining finding.
 4. Build the plugin against its real target (`Paper API` or the project's Gradle/Maven setup).
 5. Run the live Folia checklist in the root `README.md`. Static analysis and MockBukkit-style tests do not emulate Folia's region scheduler.
+
+## 11. Chunk access without blocking (`FOLIA011`)
+
+Before:
+
+```java
+Block block = location.getBlock();
+```
+
+After:
+
+```java
+location.getWorld().getChunkAtAsync(location).thenAccept(chunk -> {
+    Block block = chunk.getBlock(location.getBlockX() & 0xF, location.getBlockY(), location.getBlockZ() & 0xF);
+    plugin.getServer().getRegionScheduler().execute(plugin, location, () -> block.setType(Material.STONE));
+});
+```
+
+`getChunkAtAsync` is the mechanical `--fix` target for `getChunkAt(`. Keep the continuation short and schedule the mutation on the owning region.
+
+## 12. Keep world mutations on the region thread (`FOLIA012`, `FOLIA013`, `FOLIA014`)
+
+- Async callbacks do computation and I/O only; hand results to `Server.getRegionScheduler().execute(...)` or `entity.getScheduler().run(...)` before touching blocks, entities, or inventories (`FOLIA012`).
+- Never call methods on an entity of another region from the current tick thread; hop through that entity's scheduler (`FOLIA013`).
+- Never call `Bukkit.getPlayer(...)` inside an async or global task; carry a `UUID` and resolve it inside the region/entity task (`FOLIA014`).
+
+## 13. Architecture rules that stay manual (`ARCH001`, `ARCH007`, `ARCH010`)
+
+These three rules have no mechanical patch; the analyzer reports them and the conversion applies them by hand.
+
+- `ARCH001` — split any class over roughly 800 lines by feature: listener, command, service, repository.
+- `ARCH007` — move package-by-layer (`listeners/`, `commands/`, `managers/`) to package-by-feature (`home/`, `kit/`, `gui/`) with internal layering.
+- `ARCH010` — move hardcoded user-facing strings into config or a message service.
+
+## 14. Full rule alignment
+
+The canonical rule table is generated from `scripts/analyze.py` `RULES` into both `SKILL.md` files and covers all 131 rules: `FOLIA001`–`FOLIA014`, `ARCH001`–`ARCH016`, `PERF001`–`PERF020`, `GUI001`–`GUI019`, `COLOR001`–`COLOR014`, `SEC001`–`SEC030`, `STAB001`–`STAB018`. Each rule's title, severity, remediation, `automated` flag, and `fix` tag in that table match `analyze.RULES` exactly; §1–§13 above give worked before/after patterns for the highest-frequency conversion rules, and the category references (`architecture-patterns.md`, `performance-playbook.md`, `gui-patterns.md`, `color-and-text.md`, `stability-checklist.md`, `security-checklist.md`) carry the detailed playbooks for the rest.

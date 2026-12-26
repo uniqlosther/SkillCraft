@@ -1,0 +1,12 @@
+name: RuntimeExecPlugin
+version: 1.0.0
+main: dev.example.runtime-exec.RuntimeExecPlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  exec:
+    description: Fixture command
+    permission: fixture.exec
+permissions:
+  fixture.exec:
+    default: true

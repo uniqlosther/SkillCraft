@@ -1,0 +1,5 @@
+name: ColorLegacyChatcolorPlugin
+version: 1.0.0
+main: dev.example.color-legacy-chatcolor.ColorLegacyChatcolorPlugin
+api-version: '1.21'
+folia-supported: true

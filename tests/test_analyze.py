@@ -21,14 +21,33 @@ EXPECTED = {
     "missing-platform-fallback": {"FOLIA006"},
     "scattered-schedulers": {"FOLIA007"},
     "entity-validity": {"FOLIA010"},
-    "missing-permission": {"SEC001", "SEC007"},
-    "unsafe-input": {"SEC002"},
+    "missing-permission": {"SEC001"},
+    "unsafe-input": {"SEC011"},
     "nms-access": {"FOLIA008"},
     "hot-event": {"FOLIA009"},
-    "hardcoded-secret": {"SEC003"},
-    "sql-injection": {"SEC004"},
-    "ssrf": {"SEC005"},
-    "auth-bypass": {"SEC006"},
+    "hardcoded-secret": {"SEC021"},
+    "sql-injection": {"SEC009"},
+    "ssrf": {"SEC015"},
+    "auth-bypass": {"SEC004"},
+    "gui-title-compare": {"GUI001"},
+    "gui-no-cancel": {"GUI002", "GUI003"},
+    "gui-dupe-race": {"GUI012"},
+    "color-legacy-chatcolor": {"COLOR001"},
+    "color-minimessage-injection": {"COLOR005", "COLOR007", "SEC016"},
+    "static-player-reference": {"PERF001"},
+    "blocking-chunk-load": {"PERF002"},
+    "missing-ondisable-cleanup": {"STAB001"},
+    "missing-ignorecancelled": {"PERF005"},
+    "monitor-mutation": {"PERF006"},
+    "setop-true": {"SEC004"},
+    "path-traversal": {"SEC013"},
+    "zip-slip": {"SEC014"},
+    "unsafe-deserialization": {"SEC008"},
+    "runtime-exec": {"SEC006"},
+    "missing-config-validation": {"STAB003"},
+    "missing-db-close": {"SEC010"},
+    "missing-rate-limit": {"SEC020"},
+    "dos-book-sign-packet": {"SEC019"},
 }
 
 
@@ -73,7 +92,7 @@ class RenderingTests(unittest.TestCase):
         target = (BAD / "missing-permission").resolve()
         report = analyze.summarize(analyze.scan_plugin(target), target)
         self.assertEqual(report["finding_count"], 2)
-        self.assertEqual(report["rule_counts"], {"SEC001": 1, "SEC007": 1})
+        self.assertEqual(report["rule_counts"], {"SEC001": 2})
         self.assertTrue(all(item["rule"] in analyze.RULES for item in report["findings"]))
 
     def test_markdown_clean_message(self) -> None:

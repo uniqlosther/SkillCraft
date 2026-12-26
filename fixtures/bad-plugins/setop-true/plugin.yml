@@ -1,0 +1,12 @@
+name: SetopTruePlugin
+version: 1.0.0
+main: dev.example.setop-true.SetopTruePlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  setop:
+    description: Fixture command
+    permission: fixture.setop
+permissions:
+  fixture.setop:
+    default: true

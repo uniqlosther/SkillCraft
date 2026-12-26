@@ -1,0 +1,12 @@
+name: PathTraversalPlugin
+version: 1.0.0
+main: dev.example.path-traversal.PathTraversalPlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  read:
+    description: Fixture command
+    permission: fixture.read
+permissions:
+  fixture.read:
+    default: true

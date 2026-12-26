@@ -59,11 +59,22 @@ def check_resources(root: Path) -> list[str]:
     return errors
 
 
+def is_repo_root(path: Path) -> bool:
+    """True when path.parent is a SkillCraft repository root."""
+    parent = path.parent
+    return (parent / ".claude-plugin" / "plugin.json").is_file() or (
+        parent / "skills" / "skillcraft" / "SKILL.md"
+    ).is_file()
+
+
 def validate(path: Path, root_skill: bool = False) -> list[str]:
     if path.is_dir():
         path = path / "SKILL.md"
     if not path.is_file():
         return [f"SKILL.md not found: {path}"]
+
+    if is_repo_root(path):
+        root_skill = True
 
     text = path.read_text(encoding="utf-8")
     fields, body, errors = parse_frontmatter(text)

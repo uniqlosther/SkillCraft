@@ -1,0 +1,5 @@
+name: GuiDupeRacePlugin
+version: 1.0.0
+main: dev.example.gui-dupe-race.GuiDupeRacePlugin
+api-version: '1.21'
+folia-supported: true

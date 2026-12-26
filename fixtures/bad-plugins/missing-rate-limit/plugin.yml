@@ -1,0 +1,12 @@
+name: MissingRateLimitPlugin
+version: 1.0.0
+main: dev.example.missing-rate-limit.MissingRateLimitPlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  list:
+    description: Fixture command
+    permission: fixture.list
+permissions:
+  fixture.list:
+    default: true

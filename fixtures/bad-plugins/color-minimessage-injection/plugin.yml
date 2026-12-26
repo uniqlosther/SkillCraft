@@ -1,0 +1,12 @@
+name: ColorMinimessageInjectionPlugin
+version: 1.0.0
+main: dev.example.color-minimessage-injection.ColorMinimessageInjectionPlugin
+api-version: '1.21'
+folia-supported: true
+commands:
+  msg:
+    description: Fixture command
+    permission: fixture.msg
+permissions:
+  fixture.msg:
+    default: true

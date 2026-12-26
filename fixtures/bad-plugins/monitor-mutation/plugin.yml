@@ -1,0 +1,5 @@
+name: MonitorMutationPlugin
+version: 1.0.0
+main: dev.example.monitor-mutation.MonitorMutationPlugin
+api-version: '1.21'
+folia-supported: true

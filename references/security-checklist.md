@@ -13,6 +13,29 @@ Use this checklist during the Harden and Verify phases. Every command handler, e
 | `SEC005` | User-controlled value reaches URL/URI construction. | Allowlist scheme/host, block private address ranges, add timeouts and response size limits. |
 | `SEC006` | Auth bypass via op grant or privilege escalation from command input. | Remove the escalation path; gate on an explicit permission node. |
 | `SEC007` | Command block in `plugin.yml`/`paper-plugin.yml` declares no `permission:`. | Add a permission node and a matching `permissions:` entry. |
+| `SEC008` | Permission declared in the descriptor but never enforced in code. | Call `hasPermission` at the command/service entry point. |
+| `SEC009` | `setOp` reached from command input. | Never grant op from a command path; use an explicit permission and audited flow. |
+| `SEC010` | Path traversal in file handling. | Resolve against a fixed root, normalize, reject escapes (`..`, absolute, symlink). |
+| `SEC011` | Zip slip during archive extraction. | Validate each entry name stays under the destination before writing. |
+| `SEC012` | Deserialization of untrusted bytes (`ObjectInputStream`, etc.). | Use a typed, validated format such as schema-checked JSON. |
+| `SEC013` | Weak random (`java.util.Random`, `Math.random`) used for tokens. | Use `SecureRandom` or `UUID.randomUUID`. |
+| `SEC014` | Hardcoded admin name/UUID bypass. | Gate on permission nodes, not embedded identities. |
+| `SEC015` | Command without rate limiting. | Debounce expensive commands per sender and log repeated attempts. |
+| `SEC016` | Log injection through unsanitized player text. | Strip newlines and control characters before logging input. |
+| `SEC017` | SQL `LIKE` wildcard injection. | Escape `%`, `_`, and the escape character in user input used with `LIKE`. |
+| `SEC018` | Reflection on an untrusted class name (`Class.forName(input)`). | Map allowed names to classes explicitly. |
+| `SEC019` | `ScriptEngine` / script evaluation of input. | Remove evaluation; use a typed parser or fixed command table. |
+| `SEC020` | `ProcessBuilder` or `Runtime.exec` built from player input. | Use fixed argument lists and allowlisted operations only. |
+| `SEC021` | Unsafe YAML deserialization (`Yaml.load`/`loadAs` on untrusted bytes with default constructor). | Use `SafeConstructor` and validate resulting types. |
+| `SEC022` | Tab completer without permission filter. | Filter completions by permission so hidden commands are not disclosed. |
+| `SEC023` | Negation-only permission check (`!node`). | Require an explicit positive permission node. |
+| `SEC024` | Player name used as identity. | Key identity on UUID; names change and can be spoofed through proxies. |
+| `SEC025` | Trusting `X-Forwarded-For` without a trusted proxy check. | Honor forwarding headers only from known proxies; otherwise socket address. |
+| `SEC026` | TLS verification disabled (trust-all manager, hostname verifier). | Remove trust-all managers/verifiers; fix the certificate chain. |
+| `SEC027` | MD5/SHA-1 used for passwords. | Use bcrypt, scrypt, or Argon2 with per-user salt. |
+| `SEC028` | Plaintext password storage. | Store only a salted KDF hash; never log or persist the plaintext. |
+| `SEC029` | Non-cryptographic nonce. | Use `SecureRandom` for nonces, salts, and session identifiers. |
+| `SEC030` | Clipboard/schematic load from untrusted input. | Resolve schematics from a fixed allowlisted directory and validate file type. |
 
 ## Commands
 
@@ -47,6 +70,33 @@ Use this checklist during the Harden and Verify phases. Every command handler, e
 - [ ] Player-to-player actions verify both parties are online and the sender can act on the target (rank/ownership checks for claimed homes, regions, or parties).
 - [ ] Scheduled callbacks re-check permission at execution time if the action can outlive a rank change; at minimum re-check the entity is still valid.
 - [ ] Plugin messages do not leak coordinates, inventories, or IP addresses to senders without the relevant permission.
+
+## Files, archives, and deserialization
+
+- [ ] File names from player input are resolved against a fixed base directory, normalized, and rejected if they escape it (`SEC010`).
+- [ ] Archive extraction validates every entry name stays under the destination before writing (`SEC011`).
+- [ ] Untrusted bytes never go through `ObjectInputStream` or default-constructor YAML; use schema-checked JSON or `SafeConstructor` (`SEC012`, `SEC021`).
+- [ ] Schematics/clipboards are loaded from a fixed allowlisted directory with a validated file type (`SEC030`).
+- [ ] Player names are never used as map keys for identity; use `UUID` (`SEC024`).
+- [ ] Log messages strip newlines/control characters from player-supplied text (`SEC016`).
+
+## Crypto and secrets
+
+- [ ] Tokens, nonces, and salts come from `SecureRandom` or `UUID.randomUUID`, never `java.util.Random` or `Math.random` (`SEC013`, `SEC029`).
+- [ ] Passwords are stored as salted bcrypt/scrypt/Argon2 hashes; MD5/SHA-1 and plaintext are rejected (`SEC027`, `SEC028`).
+- [ ] TLS clients use the platform trust store; no trust-all managers or permissive hostname verifiers (`SEC026`).
+- [ ] No hardcoded admin names/UUIDs or credentials (`SEC003`, `SEC014`).
+
+## Reflection, scripting, and process execution
+
+- [ ] No `Class.forName` on player input; allowed classes come from an explicit map (`SEC018`).
+- [ ] No `ScriptEngine` evaluation of input; use a typed parser or fixed command table (`SEC019`).
+- [ ] No `ProcessBuilder`/`Runtime.exec` built from player input; fixed argument lists and allowlisted operations only (`SEC020`).
+- [ ] SQL `LIKE` patterns escape `%`, `_`, and the escape character in user input (`SEC017`).
+- [ ] Tab completers filter suggestions through the sender's permissions (`SEC022`).
+- [ ] Permission checks are positive (`hasPermission("node")`), never negation-only (`SEC023`).
+- [ ] Commands that declared a permission in the descriptor also check it in code (`SEC008`), and expensive commands are rate-limited/debounced (`SEC015`).
+- [ ] Forwarding headers (`X-Forwarded-For`) are trusted only behind a known proxy; otherwise use the socket address (`SEC025`).
 
 ## Event and scheduler security
 
