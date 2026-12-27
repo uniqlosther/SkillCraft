@@ -1,125 +1,177 @@
 #!/usr/bin/env python3
-"""Synchronize SKILL.md rule tables with RULES dict from analyze.py."""
-import sys
-import os
+"""Synchronize SKILL.md rule tables with the RULES dict from analyze.py.
+
+RULES is the single source of truth for rule IDs, severities, titles,
+remediation text, and automated/manual flags. Each family table is
+rewritten between MARKER comments. On first run, when markers are absent,
+the existing per-family table is wrapped in markers before replacement.
+"""
+from __future__ import annotations
+
+import difflib
 import re
+import sys
+from pathlib import Path
+
 from analyze import RULES
 
-FAMILIES = ['FOLIA', 'ARCH', 'PERF', 'GUI', 'COLOR', 'SEC', 'STAB']
+ROOT = Path(__file__).resolve().parent.parent
+TARGETS = (
+    "SKILL.md",
+    "skills/skillcraft/SKILL.md",
+)
 
-def get_family(id_str):
-    for fam in FAMILIES:
-        if id_str.startswith(fam):
-            return fam
+FAMILY_ORDER = (
+    "folia",
+    "architecture",
+    "performance",
+    "gui",
+    "color",
+    "security",
+    "stability",
+)
+
+FAMILY_PREFIX = {
+    "folia": "FOLIA",
+    "architecture": "ARCH",
+    "performance": "PERF",
+    "gui": "GUI",
+    "color": "COLOR",
+    "security": "SEC",
+    "stability": "STAB",
+}
+
+TABLE_BLOCK_RE = re.compile(r"(?:^\|[^\n]*\|[ \t]*$\n?)+", re.MULTILINE)
+
+
+def escape_cell(value: object) -> str:
+    """Escape text for a single Markdown table cell."""
+    return str(value).replace("|", "\\|").replace("\r\n", " ").replace("\n", " ")
+
+
+def sorted_family_rules(family: str) -> list[tuple[str, dict]]:
+    """Return (rule_id, rule) pairs for one family in numeric order."""
+    prefix = FAMILY_PREFIX[family]
+    pairs = [
+        (rule_id, rule)
+        for rule_id, rule in RULES.items()
+        if rule.get("family") == family
+    ]
+    for rule_id, _ in pairs:
+        if not re.fullmatch(rf"{prefix}\d+", rule_id):
+            raise ValueError(
+                f"Rule {rule_id} has family {family!r} but does not match prefix {prefix}"
+            )
+    pairs.sort(key=lambda pair: int(pair[0][len(prefix):]))
+    if not pairs:
+        raise ValueError(f"No rules found for family {family!r}")
+    return pairs
+
+
+def generate_table(family: str) -> str:
+    """Render the Markdown table for one family from RULES."""
+    lines = [
+        "| ID | severity | title | detection/fix summary | [A]/[M] |",
+        "|---|---|---|---|---|",
+    ]
+    for rule_id, rule in sorted_family_rules(family):
+        flag = "[A]" if rule.get("automated") else "[M]"
+        cells = (
+            rule_id,
+            rule.get("severity", ""),
+            rule.get("title", ""),
+            rule.get("remediation", ""),
+            flag,
+        )
+        lines.append("| " + " | ".join(escape_cell(cell) for cell in cells) + " |")
+    return "\n".join(lines)
+
+
+def find_family_table(text: str, prefix: str) -> re.Match | None:
+    """Locate the existing Markdown table whose rows use this family prefix."""
+    row_re = re.compile(rf"^\|\s*{re.escape(prefix)}\d+\s*\|", re.MULTILINE)
+    for match in TABLE_BLOCK_RE.finditer(text):
+        if row_re.search(match.group(0)):
+            return match
     return None
 
-def main():
-    check_mode = '--check' in sys.argv
-    
-    skillcraft_dir = 'skills/skillcraft'
-    root_skill_path = 'SKILL.md'
-    skillcraft_skill_path = os.path.join(skillcraft_dir, 'SKILL.md')
-    
-    root_skill_content = open(root_skill_path).read()
-    skillcraft_content = open(skillcraft_skill_path).read()
-    
-    # Find existing family sections and their rule IDs
-    root_families = {}
-    skillcraft_families = {}
-    
-    for fam in FAMILIES:
-        start = f'<!-- RULEBOOK:{fam}:START -->'
-        end = f'<!-- RULEBOOK:{fam}:END -->'
-        root_match = re.search(re.escape(start) + r'\n(.*?)\n' + re.escape(end), root_skill_content, re.DOTALL)
-        sc_match = re.search(re.escape(start) + r'\n(.*?)\n' + re.escape(end), skillcraft_content, re.DOTALL)
-        if root_match:
-            root_families[fam] = root_match.group(1).strip()
-        if sc_match:
-            skillcraft_families[fam] = sc_match.group(1).strip()
-    
-    # Determine what needs updating
-    changes = {'root': [], 'skillcraft': []}
-    
-    for fam in FAMILIES:
-        # Get rules for this family
-        fam_rules = {k: v for k, v in RULES.items() if get_family(k) == fam}
-        
-        # Generate new table
-        new_table = generate_markdown_table(fam_rules)
-        new_wrapped = wrap_with_markers(new_table, fam)
-        
-        # Get current content
-        current_root = root_families.get(fam, '')
-        current_sc = skillcraft_families.get(fam, '')
-        
-        # Compare and record
-        if current_root != new_table:
-            changes['root'].append(fam)
-        if current_sc != new_table:
-            changes['skillcraft'].append(fam)
-    
+
+def sync_text(text: str, label: str) -> str:
+    """Return text with every family table replaced from RULES."""
+    for family in FAMILY_ORDER:
+        prefix = FAMILY_PREFIX[family]
+        start = f"<!-- RULEBOOK:{prefix}:START -->"
+        end = f"<!-- RULEBOOK:{prefix}:END -->"
+        block = f"{start}\n{generate_table(family)}\n{end}"
+        marker_re = re.compile(
+            re.escape(start) + r".*?" + re.escape(end), re.DOTALL
+        )
+        if marker_re.search(text):
+            text = marker_re.sub(lambda _match: block, text, count=1)
+            continue
+
+        table_match = find_family_table(text, prefix)
+        if table_match is None:
+            raise ValueError(
+                f"Could not find a {family} table or RULEBOOK markers in {label}"
+            )
+        old = table_match.group(0)
+        replacement = block
+        if old.endswith("\n"):
+            replacement += "\n"
+        text = text[: table_match.start()] + replacement + text[table_match.end() :]
+    return text
+
+
+def read_markdown(path: Path) -> tuple[str, str]:
+    """Read UTF-8 Markdown, returning LF-normalized text and its newline style."""
+    raw = path.read_bytes().decode("utf-8")
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    return raw.replace("\r\n", "\n"), newline
+
+
+def write_markdown(path: Path, text: str, newline: str) -> None:
+    """Write UTF-8 Markdown using the file's original newline style."""
+    path.write_bytes(text.replace("\n", newline).encode("utf-8"))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    check_mode = "--check" in args
+    changed: list[tuple[str, Path, str, str, str]] = []
+
+    for relative in TARGETS:
+        path = ROOT / relative
+        current, newline = read_markdown(path)
+        synced = sync_text(current, relative)
+        if synced != current:
+            changed.append((relative, path, current, synced, newline))
+
     if check_mode:
-        if changes['root'] or changes['skillcraft']:
-            print("Changes needed:")
-            for f in changes['root']:
-                print(f"  root SKILL.md: {f}")
-            for f in changes['skillcraft']:
-                print(f"  skills/skillcraft/SKILL.md: {f}")
-            return 1
-        else:
-            print("No changes needed.")
+        if not changed:
+            print("Rulebook tables are in sync.")
             return 0
-    
-    # Apply changes
-    if changes['root']:
-        for fam in changes['root']:
-            start = f'<!-- RULEBOOK:{fam}:START -->'
-            end = f'<!-- RULEBOOK:{fam}:END -->'
-            new_table = generate_markdown_table(
-                {k: v for k, v in RULES.items() if get_family(k) == fam}
+        for relative, _path, current, synced, _newline in changed:
+            diff = difflib.unified_diff(
+                current.splitlines(keepends=True),
+                synced.splitlines(keepends=True),
+                fromfile=f"a/{relative}",
+                tofile=f"b/{relative}",
             )
-            new_wrapped = wrap_with_markers(new_table, fam)
-            content = root_skill_content.replace(
-                f'{start}\n' + re.escape(fam) + '\n' + end,
-                new_wrapped
-            )
-            open(root_skill_path, 'w').write(content)
-    
-    if changes['skillcraft']:
-        for fam in changes['skillcraft']:
-            start = f'<!-- RULEBOOK:{fam}:START -->'
-            end = f'<!-- RULEBOOK:{fam}:END -->'
-            new_table = generate_markdown_table(
-                {k: v for k, v in RULES.items() if get_family(k) == fam}
-            )
-            new_wrapped = wrap_with_markers(new_table, fam)
-            content = skillcraft_content.replace(
-                f'{start}\n' + re.escape(fam) + '\n' + end,
-                new_wrapped
-            )
-            open(skillcraft_skill_path, 'w').write(content)
-    
-    print(f"Sync complete. Root updated: {bool(changes['root'])}, Skillcraft updated: {bool(changes['skillcraft'])}")
+            sys.stdout.writelines(diff)
+        print(
+            f"Rulebook drift detected in {len(changed)} file(s). "
+            "Run: python scripts/sync_rulebook.py"
+        )
+        return 1
 
-def generate_markdown_table(rules_dict):
-    lines = []
-    lines.append('| ID | severity | title | detection/fix summary | [A]/[M] |')
-    lines.append('|----|----------|-------|----------------------|---------|')
-    for rid in sorted(rules_dict.keys(), key=lambda x: int(x.split('_')[-1])):
-        r = rules_dict[rid]
-        severity = r.get('severity', 'INFO')
-        title = r.get('title', rid)
-        detection = r.get('detection_summary', '')
-        fix = r.get('fix_summary', '')
-        summary = f"{detection} {fix}".strip()
-        mode = r.get('mode', 'A')
-        lines.append(f'| {rid} | {severity} | {title} | {summary} | [{mode}] |')
-    return '\n'.join(lines)
+    for relative, path, _current, synced, newline in changed:
+        write_markdown(path, synced, newline)
+        print(f"Updated {relative}")
+    if not changed:
+        print("Rulebook tables are already in sync.")
+    return 0
 
-def wrap_with_markers(content, family):
-    start_marker = f'<!-- RULEBOOK:{family}:START -->'
-    end_marker = f'<!-- RULEBOOK:{family}:END -->'
-    return f'{start_marker}\n{content}\n{end_marker}\n'
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    raise SystemExit(main())

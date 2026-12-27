@@ -148,169 +148,183 @@ Every finding carries `rule`, `severity`, `file`, `line`, `snippet`, `message`, 
 
 ### Folia (14 rules)
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:FOLIA:START -->
+| ID | severity | title | detection/fix summary | [A]/[M] |
 |---|---|---|---|---|
-| FOLIA001 | high | Missing folia-supported flag | Add `folia-supported: true` to plugin.yml (or paper-plugin.yml) only after the other Folia findings are fixed. | [A] |
-| FOLIA002 | high | Legacy Bukkit scheduler used outside fallback | Route scheduling through SchedulerFacade: Folia schedulers when detected, legacy scheduler only in the Paper/Spigot fallback branch. | [A] |
-| FOLIA003 | high | Synchronous teleport | Use teleportAsync() and handle completion without blocking the owning thread. | [A] |
-| FOLIA004 | medium | Zero scheduler delay/period | Use at least 1 tick for delayed/repeating scheduler work; 0 throws or is clamped depending on the API. | [A] |
-| FOLIA005 | high | Shared mutable static state | Move state behind ConcurrentHashMap/atomic structures or confine it to the owning region/entity task. | [A] |
-| FOLIA006 | high | Folia APIs without runtime platform detection | Detect Folia at runtime with Class.forName("io.papermc.paper.threadedregions.RegionizedServer") or the official ServerBuildInfo check, and keep a Spigot/Paper fallback. | [A] |
-| FOLIA007 | medium | Scheduler access outside single SchedulerFacade | Keep every scheduler lookup and call inside one SchedulerFacade class; callers use ordinary methods. | [A] |
-| FOLIA008 | high | NMS or packet-level access | Replace NMS/craftbukkit access with a Paper API or run it on the owning region thread after review; flag for manual porting. | [A] |
-| FOLIA009 | medium | Hot event handler lacks Spark measurement marker | Capture a Spark profile before changing PlayerMoveEvent/BlockPhysicsEvent logic; record evidence with a `spark-measured:` comment. | [A] |
-| FOLIA010 | high | Entity scheduler without validity/retired-callback handling | Use the retired callback/isValid() checks for entity-owned work and drop tasks for removed entities. | [A] |
-| FOLIA011 | high | Synchronous chunk access | Use getChunkAtAsync()/getChunkAtAsyncUrgently() and continue work in the completion callback. | [A] |
-| FOLIA012 | high | World or block mutation from an async context | Mutate blocks/world state on the owning region thread, never inside runTaskAsynchronously or the async scheduler. | [A] |
-| FOLIA013 | high | Cross-region entity access | Touch an entity only from its owning region/entity scheduler; hop through the entity scheduler when ownership may differ. | [A] |
-| FOLIA014 | medium | Player lookup from async or global task | Resolve players on the owning thread, or pass UUIDs and re-resolve inside the region/entity task. | [A] |
+| FOLIA001 | high | folia-supported flag in descriptor | Add `folia-supported: true` to plugin.yml or paper-plugin.yml only after the other Folia findings are fixed. | [A] |
+| FOLIA002 | high | No legacy Bukkit scheduler outside the fallback | Route scheduling through one SchedulerFacade; keep the legacy scheduler only in the non-Folia branch. | [A] |
+| FOLIA003 | high | No synchronous teleport | Replace teleport() with teleportAsync() and handle the completion without blocking. | [A] |
+| FOLIA004 | medium | Region scheduler delay and period are at least 1 tick | Use a delay and period of at least 1 tick; zero throws or is clamped depending on the API. | [A] |
+| FOLIA005 | high | No shared mutable static state | Remove static mutable state or use ConcurrentHashMap, CopyOnWriteArrayList, or Atomic types. | [A] |
+| FOLIA006 | high | Runtime Folia detection with plain-Bukkit fallback | Detect Folia with Class.forName("io.papermc.paper.threadedregions.RegionizedServer") or ServerBuildInfo and keep a plain-Bukkit fallback. | [A] |
+| FOLIA007 | medium | Single scheduling facade | Keep every scheduler lookup and call inside one SchedulerFacade class. | [A] |
+| FOLIA008 | high | NMS, packet and reflection access is isolated and reviewed | Replace NMS/craftbukkit access with a Paper API; if impossible, isolate it in one reviewed adapter on the owning thread. | [A] |
+| FOLIA009 | medium | Measure hot events with Spark before changing them | Capture a Spark profile before changing PlayerMoveEvent/BlockPhysicsEvent and record the evidence with `spark-measured:`. | [A] |
+| FOLIA010 | high | Entity-scheduled tasks check isValid and use the retired callback | Check entity.isValid() before and inside the task and pass the retired callback. | [A] |
+| FOLIA011 | high | Never use the region scheduler for entity work | Use entity.getScheduler() for entity-owned work instead of the region scheduler. | [A] |
+| FOLIA012 | high | Async scheduler only for I/O, never world access | Move block, entity, and world mutation off the async scheduler and onto the owning region or entity scheduler. | [A] |
+| FOLIA013 | high | Do not use Bukkit.isPrimaryThread as a Folia safety guard | Use ownership-aware scheduling through the entity or region scheduler, not isPrimaryThread(). | [A] |
+| FOLIA014 | high | Cross-region state is not shared | Confine state to the owning region or pass immutable snapshots across regions. | [M] |
+<!-- RULEBOOK:FOLIA:END -->
 
 ### Architecture (16 rules)
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:ARCH:START -->
+| ID | severity | title | detection/fix summary | [A]/[M] |
 |---|---|---|---|---|
-| ARCH001 | medium | God class over 800 lines | Split by feature: listener, command, service, repository. One reason to change per class. | [M] |
-| ARCH002 | high | onEnable performs heavy work | Keep onEnable to wiring: register listeners/commands, load typed config, schedule deferred startup work. | [A] |
-| ARCH003 | medium | Static singleton accessor | Inject the plugin instance through constructors; keep one composition root in onEnable. | [A] |
-| ARCH004 | medium | Service locator inside business logic | Pass collaborators in through constructors instead of calling Bukkit.getPluginManager() deep in logic. | [A] |
-| ARCH005 | medium | Listener registered but never unregistered | Unregister with HandlerList.unregisterAll(this) in onDisable, or rely on plugin-scoped registration only. | [A] |
-| ARCH006 | low | Dependency constructed inline instead of injected | Construct once in the composition root and pass it in; inline construction hides lifecycle and makes tests brittle. | [A] |
-| ARCH007 | low | Package-by-layer instead of package-by-feature | Group by feature (home/, kit/, gui/) with internal layering; keeps changes local. | [M] |
-| ARCH008 | medium | Command logic inside an event listener | Move command handling into a command class and share a service with the listener. | [A] |
-| ARCH009 | low | Config key read inline | Load config once into a typed record with defaults and validation; pass the record around. | [A] |
-| ARCH010 | low | Hardcoded user-facing message | Move messages to config or a message service so servers can translate and restyle them. | [M] |
-| ARCH011 | high | Missing api-version in descriptor | Declare api-version matching the compiled Paper API (for example '1.21') in plugin.yml. | [A] |
-| ARCH012 | high | Missing main class in descriptor | Declare `main:` with the fully qualified JavaPlugin subclass. | [A] |
-| ARCH013 | medium | Duplicate command registration | Register each command once in onEnable and keep the descriptor in sync. | [A] |
-| ARCH014 | medium | Cancellable event handler without ignoreCancelled | Add @EventHandler(ignoreCancelled = true) when cancelled events must not re-trigger your logic. | [A] |
-| ARCH015 | high | Blocking I/O inside an event handler | Move file/database/network work to the async scheduler and return to the region thread for world changes. | [A] |
-| ARCH016 | medium | Owned resource without onDisable teardown | Close pools, cancel tasks, unregister listeners and flush state in onDisable. | [A] |
+| ARCH001 | high | Valid plugin descriptor with name, version, main and api-version | Provide plugin.yml or paper-plugin.yml with name, version, main, and api-version. | [A] |
+| ARCH002 | medium | paper-plugin.yml only for Paper-only plugins | Use plugin.yml for Bukkit-compatible plugins; if both descriptors exist, keep name and version aligned. | [A] |
+| ARCH003 | medium | Paper API is compileOnly and not shaded | Declare the Paper API as compileOnly/provided and never bundle server classes. | [A] |
+| ARCH004 | medium | Shaded external libraries are relocated | Relocate every shaded library with Shadow or the Maven Shade plugin. | [M] |
+| ARCH005 | medium | Java version matches the target and is 21 or newer | Set the Maven/Gradle toolchain and release to Java 21 or newer for modern Paper. | [A] |
+| ARCH006 | low | Feature-oriented package layout | Use commands/, listeners/, services/, storage/, config/, gui/, compat/, util/ or package-by-feature. | [M] |
+| ARCH007 | medium | Register in onEnable and clean up in onDisable | Register listeners and commands in onEnable and unregister or cancel them in onDisable. | [A] |
+| ARCH008 | low | Config as a validated POJO with defaults | Load config once into a typed record with defaults and validation; pass it around. | [M] |
+| ARCH009 | medium | Commands registered in one place with declared permissions | Register every command once in onEnable and declare permissions in the descriptor. | [A] |
+| ARCH010 | low | Listeners registered in one place | Keep listener registration in one visible block in onEnable. | [M] |
+| ARCH011 | medium | No God class; main class only wires | Split large classes by feature; keep the main class to composition and lifecycle. | [A] |
+| ARCH012 | low | Public API separated from internal implementation | Move public types into an api/ package and keep implementation packages internal. | [M] |
+| ARCH013 | medium | PluginBootstrap and LifecycleEvents.COMMANDS for Paper Brigadier | Use PluginBootstrap plus LifecycleEvents.COMMANDS when using the Paper plugin loader. | [M] |
+| ARCH014 | medium | getCommand result is null-checked before use | Check the PluginCommand for null and fail with a clear IllegalStateException when absent. | [A] |
+| ARCH015 | medium | Bounded, named thread pools shut down on disable | Use a bounded named ExecutorService and shut it down in onDisable. | [A] |
+| ARCH016 | low | README, CHANGELOG, LICENSE and versioning are present | Add README, CHANGELOG, LICENSE, and a clear versioning scheme. | [M] |
+<!-- RULEBOOK:ARCH:END -->
 
 ### Performance (20 rules)
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:PERF:START -->
+| ID | severity | title | detection/fix summary | [A]/[M] |
 |---|---|---|---|---|
-| PERF001 | high | Unbounded getNearbyEntities radius | Clamp the radius, filter by AABB, and page large result sets. | [A] |
-| PERF002 | high | Chunk load per tick | Load chunks asynchronously once and cache the result; never force-load in a repeating task. | [A] |
-| PERF003 | medium | Online player scan inside a loop | Snapshot Bukkit.getOnlinePlayers() once outside the loop, or index players by UUID. | [A] |
-| PERF004 | low | String concatenation in a loop | Use StringBuilder or String.join for repeated concatenation. | [A] |
-| PERF005 | low | ItemStack clone in a hot loop | Clone once and reuse, or build the item lazily per viewer. | [A] |
-| PERF006 | medium | One-tick repeating task for non-critical work | Use the longest acceptable period; 1-tick timers dominate tick time on busy servers. | [A] |
-| PERF007 | low | Repeated getLocation allocation | Read location once per handler and reuse the immutable copy. | [A] |
-| PERF008 | medium | Block state read in a loop | Cache block data or use a snapshot/AsyncChunk load for bulk reads. | [A] |
-| PERF009 | low | Stream allocation in a hot path | Use a plain loop in per-tick or per-event code; streams allocate heavily. | [A] |
-| PERF010 | low | UUID.randomUUID in a hot path | Generate IDs once at creation time, not per call. | [A] |
-| PERF011 | low | String.format in a hot path | Prefer concatenation or a cached formatter outside the hot loop. | [A] |
-| PERF012 | high | Synchronous database query on the main thread | Run JDBC on the async scheduler and hand results back to the region thread. | [A] |
-| PERF013 | medium | Unbounded in-memory cache | Use a size-bounded cache with expiry (Caffeine or a capped LinkedHashMap). | [A] |
-| PERF014 | medium | Inventory fill without pagination | Page large inventories and render only the visible window. | [A] |
-| PERF015 | low | PersistentDataContainer re-read per access | Read the container once per operation and cache derived values. | [A] |
-| PERF016 | low | Repeated getConfig() calls | Cache the FileConfiguration reference or a typed snapshot. | [A] |
-| PERF017 | low | Reflection over event handlers | Use the event API directly; reflection breaks under module boundaries and costs startup time. | [A] |
-| PERF018 | medium | Chunk entity scan without AABB | Use getNearbyEntities with a tight bounding box instead of scanning a whole chunk. | [A] |
-| PERF019 | low | Broadcast inside a loop | Broadcast once, or send to the specific audience. | [A] |
-| PERF020 | medium | Optimization without Spark evidence | Capture a Spark profile before and after; record the numbers in a `spark-measured:` comment. | [A] |
+| PERF001 | high | No static Player, Entity, World or Chunk references | Store UUIDs or primitives, resolve the entity when needed, and invalidate on quit. | [A] |
+| PERF002 | high | No synchronous chunk loads on the tick thread | Use world.getChunkAtAsync(x, z, true) and continue in the callback. | [A] |
+| PERF003 | high | No blocking file, DB or HTTP work on the tick thread | Move file/DB/HTTP work to an async scheduler and return to the region thread for world changes. | [A] |
+| PERF004 | medium | Hot events return early before expensive work | Check the cheap condition first and return immediately when nothing changed. | [M] |
+| PERF005 | medium | Use ignoreCancelled = true where appropriate | Add ignoreCancelled = true to handlers that must not process cancelled events. | [A] |
+| PERF006 | medium | MONITOR never modifies the event | Move event mutation to HIGHEST and keep MONITOR read-only. | [A] |
+| PERF007 | low | Cache NamespacedKey as static final | Extract NamespacedKey constants as private static final fields. | [M] |
+| PERF008 | medium | Avoid allocating in hot loops | Precompute or cache values and use StringBuilder outside the loop. | [A] |
+| PERF009 | medium | Bounded thread pools and queues | Use a bounded executor and queue with an explicit rejection policy. | [A] |
+| PERF010 | high | HikariCP for DB; no per-query connection | Use a shared HikariDataSource with a bounded pool and close it on disable. | [A] |
+| PERF011 | high | Spark/MSPT baseline before and after | Capture and record Spark/MSPT numbers before and after each optimization. | [M] |
+| PERF012 | medium | Avoid huge getNearbyEntities radius | Cap the radius, filter with an AABB, and page large result sets. | [A] |
+| PERF013 | medium | Avoid Bukkit.getPlayer in loops | Index players by UUID or snapshot the lookup outside the loop. | [A] |
+| PERF014 | medium | Use PDC, not lore or name, for data | Store identity in the PersistentDataContainer with a NamespacedKey. | [A] |
+| PERF015 | low | Prefer PreCreatureSpawnEvent where available | Cancel expensive spawns early with PreCreatureSpawnEvent. | [M] |
+| PERF016 | medium | Avoid MiniMessage.deserialize in hot paths; cache Components | Cache parsed Components and never deserialize the same static text per tick or per event. | [A] |
+| PERF017 | high | getBlockAt only on the owning region thread | Hop to the region or entity scheduler before touching blocks. | [A] |
+| PERF018 | medium | GUI click handler checks the holder before heavy work | Return immediately unless event.getInventory().getHolder() is your menu holder. | [A] |
+| PERF019 | medium | Avoid event storms; batch or debounce | Debounce or batch frequent events and coalesce repeated state updates. | [M] |
+| PERF020 | high | No Thread.sleep on the tick thread | Replace Thread.sleep with a scheduler task or move the work off the tick thread. | [A] |
+<!-- RULEBOOK:PERF:END -->
 
 ### Gui (19 rules)
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:GUI:START -->
+| ID | severity | title | detection/fix summary | [A]/[M] |
 |---|---|---|---|---|
-| GUI001 | low | Inventory created without a title | Pass an explicit Component title so players and logs can identify the menu. | [A] |
-| GUI002 | high | createInventory with null holder | Pass a dedicated InventoryHolder so clicks can be attributed to your menu, not guessed from the title. | [A] |
-| GUI003 | high | Click handler does not cancel the event | Call event.setCancelled(true) for every slot your menu owns. | [A] |
-| GUI004 | high | Click handler does not check the clicked inventory | Compare event.getClickedInventory() with the menu inventory before acting; player inventory clicks must fall through. | [A] |
-| GUI005 | high | GUI state in a static map | Store per-viewer state in the holder instance or a session object keyed by UUID with cleanup on close. | [A] |
-| GUI006 | high | Inventory size not a multiple of 9 | Use 9, 18, 27, 36, 45 or 54 slots. | [A] |
-| GUI007 | high | Slot index outside inventory bounds | Validate slot < inventory.getSize() before setItem/click handling. | [A] |
-| GUI008 | medium | Shift-click path unguarded | Handle isShiftClick()/isMoveToOtherInventory explicitly or cancel the event. | [A] |
-| GUI009 | medium | Drag event not cancelled | Cancel InventoryDragEvent for menu slots, or allow only known slots. | [A] |
-| GUI010 | low | Menu reopened instead of updated | Update the existing inventory in place; reopening flickers and loses cursor state. | [A] |
-| GUI011 | low | Display name without italic reset | Wrap names in <italic:false> or Component.text(...).decoration(ITALIC, false). | [A] |
-| GUI012 | medium | Lore built with legacy color codes | Build lore with MiniMessage/Components instead of § or ChatColor. | [A] |
-| GUI013 | low | closeInventory on an already-closed view | Check the viewer still has the menu open before closing. | [A] |
-| GUI014 | medium | Menu identity inferred from title text | Identify menus by holder type, never by comparing titles. | [A] |
-| GUI015 | low | Click cooldown missing | Debounce per player (for example 100-200 ms) to stop double-click duplication. | [A] |
-| GUI016 | medium | InventoryHolder not used for identity | Implement InventoryHolder on the menu class and compare holders in the listener. | [A] |
-| GUI017 | medium | Viewer collection mutated while iterating | Copy getViewers() into a new list before closing or modifying. | [A] |
-| GUI018 | high | GUI opened from an async thread | Open inventories on the player's owning region/entity thread. | [A] |
-| GUI019 | high | Pagination without bounds check | Clamp page to [0, pageCount-1] and handle an empty result set. | [A] |
+| GUI001 | high | Use a custom InventoryHolder; never compare title strings | Give every menu a dedicated InventoryHolder and compare the holder, not the title. | [A] |
+| GUI002 | high | Always cancel InventoryClickEvent in custom menus | Call event.setCancelled(true) before acting on a click in your menu. | [A] |
+| GUI003 | high | Always cancel InventoryDragEvent in custom menus | Call event.setCancelled(true) in every InventoryDragEvent handler for your menu. | [A] |
+| GUI004 | high | Process only clicks in the top inventory | Return unless event.getClickedInventory() == event.getInventory(). | [A] |
+| GUI005 | high | Tag buttons with PDC action keys; no hardcoded slot actions | Store a PDC action key on every button and dispatch on that key, not on a slot number. | [A] |
+| GUI006 | low | Cache NamespacedKey as static final | Extract every NamespacedKey into a private static final field. | [A] |
+| GUI007 | medium | Debounce fast clicks (150-200 ms) | Track the last click per player and ignore clicks within 150-200 ms. | [A] |
+| GUI008 | medium | Handle shift-click, number keys, double-click, drop and cursor | Cancel or route shift-clicks, number keys, double-clicks, drops, and cursor actions explicitly. | [A] |
+| GUI009 | low | Clean up on InventoryCloseEvent and PlayerQuitEvent | Remove per-viewer menu state on close and on quit. | [M] |
+| GUI010 | low | Pagination for large menus | Render only the visible page and serialize the page index in the holder. | [M] |
+| GUI011 | medium | Async data loads show a placeholder then update on the region thread | Render a placeholder, load asynchronously, then update the inventory on the player's region thread. | [M] |
+| GUI012 | high | No item duplication: atomic transaction, re-check inventory | Re-check the item and inventory atomically before removing or adding items; debounce the click. | [A] |
+| GUI013 | medium | PDC tamper check for custom items | Store an identifier plus a signature or hash in the PDC and verify both before trusting an item. | [M] |
+| GUI014 | high | Open inventory only on the entity or region thread | Never call openInventory from an async continuation; schedule it on the player's entity or region scheduler. | [A] |
+| GUI015 | medium | Use Adventure Component titles | Call Bukkit.createInventory(holder, size, Component.text(...)) with an Adventure Component title. | [A] |
+| GUI016 | low | InvUI or Menu Type API is an optional documented choice | Document whether you use InvUI, the Menu Type API, or the Paper inventory API. | [M] |
+| GUI017 | medium | No reliance on item display name or lore for identity | Identify items through PDC keys, never by comparing display name or lore. | [A] |
+| GUI018 | low | Cursor safety: return or clear the cursor on close | Return or clear the cursor item when the menu closes so it cannot be lost. | [M] |
+| GUI019 | high | Pagination without bounds check | Clamp page index between 0 and pageCount - 1 before indexing. | [A] |
+<!-- RULEBOOK:GUI:END -->
 
 ### Color (14 rules)
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:COLOR:START -->
+| ID | severity | title | detection/fix summary | [A]/[M] |
 |---|---|---|---|---|
-| COLOR001 | medium | Legacy ChatColor usage | Replace ChatColor with Adventure Components or MiniMessage tags. | [A] |
-| COLOR002 | medium | Section-sign color literal | Replace § codes with MiniMessage tags or Components. | [A] |
-| COLOR003 | low | LegacyComponentSerializer without a migration need | Prefer native Components; deserialize legacy text only at a hard boundary. | [A] |
-| COLOR004 | low | Raw JSON text component | Build Components with the Adventure API instead of hand-written JSON. | [A] |
-| COLOR005 | medium | Unclosed MiniMessage tag | Close every tag or use a self-contained component; MiniMessage throws on malformed input. | [A] |
-| COLOR006 | high | Untrusted input parsed as MiniMessage | Never parse player input as MiniMessage; escape it with MiniMessage.miniMessage().escapeTags(input). | [A] |
-| COLOR007 | low | Ampersand color codes in config | Store MiniMessage strings and translate only at render time. | [A] |
-| COLOR008 | low | Color change without reset | Close the tag or append <reset> so following text keeps the intended style. | [A] |
-| COLOR009 | low | Hex color without leading # | Use <#RRGGBB> or <color:#RRGGBB>. | [A] |
-| COLOR010 | medium | translateAlternateColorCodes call | Replace with MiniMessage deserialization at the boundary. | [A] |
-| COLOR011 | medium | Adventure not shaded or relocated | Shade and relocate Adventure only if the target server may lack it; Paper bundles it. | [A] |
-| COLOR012 | low | Component built by string concatenation | Compose with Component.text(...).append(...) to keep styles scoped. | [A] |
-| COLOR013 | medium | Title/subtitle with legacy codes | Send title Components via Adventure, not legacy strings. | [A] |
-| COLOR014 | low | Book pages with legacy codes | Store pages as MiniMessage strings and deserialize per render. | [A] |
+| COLOR001 | medium | No ChatColor or section-sign codes in new code | Replace ChatColor and section-sign codes with Adventure Components or MiniMessage. | [A] |
+| COLOR002 | low | Hex colors #RRGGBB are supported | Use MiniMessage hex syntax <#RRGGBB> instead of legacy ampersand-hash codes. | [A] |
+| COLOR003 | low | Gradients used for branding | Use <gradient:#start:#end> for branded headings. | [M] |
+| COLOR004 | low | Rainbow and transition used sparingly | Avoid overusing <rainbow> and <transition>; keep text readable. | [M] |
+| COLOR005 | high | Player input inserted with Placeholder.unparsed | Insert player input with Placeholder.unparsed(name, input), never by concatenating it into the template. | [A] |
+| COLOR006 | medium | Trusted components inserted with Placeholder.component | Use Placeholder.component only for trusted Component values, never for raw player text. | [A] |
+| COLOR007 | high | Never parse player input as MiniMessage | Escape tags with MiniMessage.miniMessage().escapeTags(input) or use Placeholder.unparsed. | [A] |
+| COLOR008 | high | Strip click, hover and insertion from player-controlled output | Strip click/hover/insertion tags and use Placeholder.unparsed before sending player text. | [A] |
+| COLOR009 | medium | Legacy config migrated once via LegacyComponentSerializer | Migrate legacy strings once at config load with LegacyComponentSerializer. | [M] |
+| COLOR010 | low | Use ComponentLogger for plugin logs | Log with ComponentLogger and Adventure Components instead of legacy color codes. | [A] |
+| COLOR011 | medium | Title, BossBar, ActionBar and Sound use Adventure | Send titles, action bars, boss bars, and sounds through Adventure APIs. | [A] |
+| COLOR012 | medium | Item displayName and lore use Component | Use editMeta(meta -> meta.displayName(Component.text(...))) and Component lore. | [A] |
+| COLOR013 | low | Use TextDisplay or ItemDisplay for holograms | Prefer TextDisplay/ItemDisplay entities over armor stands and legacy name tags. | [M] |
+| COLOR014 | low | Use DataComponentTypes for modern item data | Use DataComponentTypes and ItemStack#setData rather than raw NBT strings. | [M] |
+<!-- RULEBOOK:COLOR:END -->
 
 ### Security (30 rules)
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:SEC:START -->
+| ID | severity | title | detection/fix summary | [A]/[M] |
 |---|---|---|---|---|
-| SEC001 | critical | Command handler without permission check | Check sender.hasPermission(...) before command work and declare the permission in the plugin descriptor. | [A] |
-| SEC002 | critical | Unvalidated player input reaches a dangerous sink | Allowlist or strictly validate input before exec/file/command/number parsing; fail closed. | [A] |
-| SEC003 | critical | Hardcoded secret or credential | Remove the value, rotate it, and load configuration from a non-committed source. | [A] |
-| SEC004 | high | Possible injection through string concatenation | Use prepared statements/argument lists instead of concatenating input into SQL or shell commands. | [A] |
-| SEC005 | high | Possible SSRF through user-controlled URL | Allowlist destinations, reject private/link-local addresses, and apply timeouts and response limits. | [A] |
-| SEC006 | critical | Possible auth/privilege bypass | Remove op/privilege escalation from command input and gate privileged operations on explicit permissions. | [A] |
-| SEC007 | high | Command declared without permission in plugin descriptor | Add a permission node to every command block in plugin.yml/paper-plugin.yml and enforce it in code. | [A] |
-| SEC008 | high | Permission declared but never enforced | Call hasPermission at the entry point of the command or service, not only in the descriptor. | [A] |
-| SEC009 | critical | setOp from command input | Never grant op from a command path; use a dedicated permission and an audited admin flow. | [A] |
-| SEC010 | critical | Path traversal in file handling | Resolve against a fixed root, normalize, and reject paths that escape it. | [A] |
-| SEC011 | critical | Zip slip during archive extraction | Validate every entry name stays under the destination directory before writing. | [A] |
-| SEC012 | critical | Deserialization of untrusted data | Never deserialize untrusted bytes; use a typed, validated format such as JSON with a schema. | [A] |
-| SEC013 | medium | Weak random for tokens | Use SecureRandom (or UUID.randomUUID) for anything security-relevant. | [A] |
-| SEC014 | high | Hardcoded admin identity bypass | Use permission nodes, not embedded names or UUIDs, for privileged access. | [A] |
-| SEC015 | medium | Command without rate limiting | Debounce expensive commands per sender and log repeated attempts. | [A] |
-| SEC016 | low | Log injection through unsanitized input | Strip newlines/control characters before logging player-supplied text. | [A] |
-| SEC017 | medium | SQL LIKE wildcard injection | Escape %, _ and the escape character in user input used with LIKE. | [A] |
-| SEC018 | high | Reflection on an untrusted class name | Map allowed names to classes explicitly; never Class.forName user input. | [A] |
-| SEC019 | critical | ScriptEngine evaluation of input | Remove script evaluation; use a typed parser or a fixed command table. | [A] |
-| SEC020 | critical | ProcessBuilder with player input | Never build OS commands from player input; use fixed argument lists and allowlisted operations. | [A] |
-| SEC021 | high | Unsafe YAML deserialization | Load YAML with a safe constructor and validate the resulting types. | [A] |
-| SEC022 | medium | Tab completer without permission filter | Filter completions by permission so hidden commands are not disclosed. | [A] |
-| SEC023 | medium | Negation-only permission check | Require an explicit positive permission; `!node` alone is not authorization. | [A] |
-| SEC024 | high | Player name used as identity | Key identity on UUID; names change and are spoofable in some proxies. | [A] |
-| SEC025 | medium | Trusting X-Forwarded-For without a trusted proxy | Only honor forwarding headers from known proxies; otherwise use the socket address. | [A] |
-| SEC026 | critical | TLS verification disabled | Remove trust-all managers and hostname verifiers; fix the certificate chain instead. | [A] |
-| SEC027 | high | MD5/SHA-1 used for passwords | Use a password KDF (bcrypt, scrypt, Argon2) with per-user salt. | [A] |
-| SEC028 | critical | Plaintext password storage | Store only a salted KDF hash; never log or persist the plaintext. | [A] |
-| SEC029 | medium | Non-cryptographic nonce | Use SecureRandom for nonces, salts and session identifiers. | [A] |
-| SEC030 | high | Clipboard/schematic load from untrusted input | Resolve schematics from a fixed allowlisted directory and validate the file type. | [A] |
+| SEC001 | critical | Permission check on every command root and subcommand | Declare and check sender.hasPermission(...) before any command work. | [A] |
+| SEC002 | medium | Console and non-player handling is explicit | Use sender instanceof Player before casting; handle console explicitly. | [A] |
+| SEC003 | high | Least-privilege default permissions | Use default: false or op only where appropriate; never default: op for player commands. | [A] |
+| SEC004 | critical | No setOp(true) from command paths | Remove op escalation from commands and use a dedicated permission node. | [A] |
+| SEC005 | high | No dispatchCommand with unvalidated user input | Allowlist the command and arguments before dispatchCommand. | [A] |
+| SEC006 | critical | No Runtime.exec or ProcessBuilder with user input | Remove OS command execution from player input; use fixed argument lists and allowlisted operations only. | [A] |
+| SEC007 | high | No Class.forName, setAccessible, Unsafe or MethodHandles without review | Isolate and document reflection; never use it on player-controlled names. | [A] |
+| SEC008 | critical | No ObjectInputStream, unsafe YAML, ScriptEngine or URLClassLoader | Use a typed, validated parser; enable SafeConstructor when loading YAML. | [A] |
+| SEC009 | critical | SQL uses PreparedStatement placeholders only | Replace concatenated SQL with PreparedStatement placeholders and bound parameters. | [A] |
+| SEC010 | high | DB resources closed with try-with-resources | Open Connection, Statement, and ResultSet in try-with-resources. | [A] |
+| SEC011 | high | Numeric validation: isFinite, bounds, overflow, cents or BigDecimal | Reject non-finite, out-of-range, or overflowing numbers and use BigDecimal or integer cents for money. | [A] |
+| SEC012 | medium | UUID parsing validated | Wrap UUID.fromString in try/catch for IllegalArgumentException. | [A] |
+| SEC013 | critical | Path traversal: canonicalize and stay under root | Resolve against a fixed root, call normalize/toRealPath, and require startsWith(root). | [A] |
+| SEC014 | critical | Zip slip and zip bomb protections | Validate every entry name stays under the destination and cap entry count and total size. | [A] |
+| SEC015 | high | SSRF: HTTPS allowlist, timeout, no redirects, private IP block | Allowlist HTTPS hosts, block private/link-local addresses, disable redirects, and set timeouts. | [A] |
+| SEC016 | high | MiniMessage injection: use Placeholder.unparsed and strip click/hover/insertion | Use Placeholder.unparsed for player text and strip click/hover/insertion tags. | [A] |
+| SEC017 | medium | PDC tamper check: identifier plus signature, not lore | Store an identifier and an HMAC signature in the PDC and verify both before trusting an item. | [A] |
+| SEC018 | high | Item dupe race: entity-thread inventory, debounce, atomic re-check | Mutate inventories on the owning thread, debounce clicks, and re-check the item atomically before remove/add. | [A] |
+| SEC019 | high | Book, sign, tab-complete and packet DoS caps and rate limits | Cap page length, entry count, packet rate, and tab-complete results; add a per-player rate limit. | [A] |
+| SEC020 | medium | Rate-limit commands and webhooks | Add a token bucket or cooldown per sender for expensive commands and webhooks. | [A] |
+| SEC021 | critical | No hardcoded secrets; no secrets in logs | Remove the value, rotate it, and load configuration from a non-committed source. | [A] |
+| SEC022 | medium | Webhook URL validation and rate limit | Validate the webhook host over HTTPS and rate-limit outbound calls. | [A] |
+| SEC023 | medium | Update checker is opt-in; no surprise outbound calls | Make update checks opt-in and document every outbound request. | [A] |
+| SEC024 | high | No logging of passwords, tokens or session data | Redact credentials and session data before logging. | [A] |
+| SEC025 | medium | Config injection: validate keys, no arbitrary class instantiation | Map allowed config names to classes explicitly; never instantiate a class named by config. | [A] |
+| SEC026 | medium | Placeholder injection: do not parse third-party placeholders into trusted components | Insert third-party placeholder output with Placeholder.unparsed or sanitize it first. | [A] |
+| SEC027 | medium | Command suggestion injection: validate tab-complete input | Validate and allowlist tab-complete input before using it. | [A] |
+| SEC028 | high | World and block protections: no unauthorized block or entity mutation | Check region ownership and permission before mutating blocks or entities. | [M] |
+| SEC029 | high | PlayerCommandPreprocessEvent handlers must not trust the raw string | Parse the raw command safely and allowlist what you dispatch or execute. | [A] |
+| SEC030 | medium | Permission wildcard * must not be assumed | Check explicit permission nodes instead of hasPermission("*"). | [A] |
+<!-- RULEBOOK:SEC:END -->
 
 ### Stability (18 rules)
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:STAB:START -->
+| ID | severity | title | detection/fix summary | [A]/[M] |
 |---|---|---|---|---|
-| STAB001 | high | Empty catch block | Log the exception with context and handle or rethrow; never swallow it silently. | [A] |
-| STAB002 | medium | Catching Throwable | Catch the specific exceptions you can handle; let Errors propagate. | [A] |
-| STAB003 | critical | System.exit in plugin code | Never exit the JVM from a plugin; disable the plugin or report the failure. | [A] |
-| STAB004 | high | Thread.sleep on the main thread | Use the scheduler; blocking the main thread stalls the whole server. | [A] |
-| STAB005 | high | Unbounded while(true) loop | Add a termination condition, a budget, or move the loop to an async task with cancellation. | [A] |
-| STAB006 | medium | Missing null check after player lookup | getPlayer/getPlayerExact return null when offline; guard before use. | [A] |
-| STAB007 | low | Config read without a default | Pass an explicit default and validate the type. | [A] |
-| STAB008 | high | JDBC resource not closed | Use try-with-resources for Connection/Statement/ResultSet. | [A] |
-| STAB009 | medium | Stream not closed | Use try-with-resources for every InputStream/OutputStream. | [A] |
-| STAB010 | medium | Descriptor version mismatch | Keep plugin.yml version aligned with the build version. | [A] |
-| STAB011 | medium | Scheduled task not cancelled on disable | Track task handles and cancel them in onDisable. | [A] |
-| STAB012 | low | Over-broad cancelTasks call | Cancel only the tasks you own; cancelTasks(plugin) is acceptable, global cancellation is not. | [A] |
-| STAB013 | high | Player used after an async delay | Re-resolve the player by UUID and check isOnline() inside the task. | [A] |
-| STAB014 | medium | ItemMeta null dereference | getItemMeta() may return null; guard or use the Paper API that returns a non-null meta. | [A] |
-| STAB015 | medium | Null world from location | Check getWorld() != null before world operations. | [A] |
-| STAB016 | medium | Unsupported plugin reload state | Do not support /reload; document a restart and rebuild state in onEnable. | [A] |
-| STAB017 | low | ClassCastException risk on getPlugin | Check instanceof before casting a plugin reference. | [A] |
-| STAB018 | high | Startup failure without disable | On a fatal startup error, log, disable the plugin and return instead of continuing half-initialized. | [A] |
+| STAB001 | high | onDisable flushes DB, closes pools and cancels tasks | Flush pending writes, close database pools, and cancel owned tasks in onDisable. | [A] |
+| STAB002 | medium | Lifecycle wrapped with meaningful error logging | Wrap lifecycle code with contextual logging and disable the plugin on fatal failure. | [M] |
+| STAB003 | high | Config validation with defaults and clear errors | Read config with defaults, validate ranges and types, and throw a clear error when invalid. | [A] |
+| STAB004 | medium | /reload is safe or explicitly unsupported | Either support /reload fully or reject it and tell users to restart. | [A] |
+| STAB005 | medium | DB schema version and migrations | Version the schema and apply ordered migrations at startup. | [A] |
+| STAB006 | high | Transactions and idempotency for economy and inventory data | Use a transaction and idempotency key for every economy or inventory update. | [M] |
+| STAB007 | medium | Timeouts and retries on network/DB | Set connect and read timeouts and add a bounded retry policy. | [A] |
+| STAB008 | medium | Bounded queues with a rejection policy | Use a bounded queue and define what happens when it is full. | [M] |
+| STAB009 | medium | Graceful degradation when a dependency is missing | Check soft dependencies and disable only the affected feature when missing. | [M] |
+| STAB010 | low | Feature flags and config toggles | Put optional features behind config toggles with safe defaults. | [M] |
+| STAB011 | low | Diagnostics: /plugin status and health check | Add a status/health command showing DB, tasks, and dependency state. | [M] |
+| STAB012 | high | No silent catch (Exception e) {} | Log the exception with context and handle or rethrow; never swallow it silently. | [A] |
+| STAB013 | critical | No System.exit in plugin code | Never exit the JVM from a plugin; disable the plugin and log the failure. | [A] |
+| STAB014 | medium | Clear IllegalStateException messages with plugin name | Include the plugin name and the failed operation in every IllegalStateException message. | [A] |
+| STAB015 | medium | PlayerQuitEvent cleanup of per-player state | Remove per-player state in PlayerQuitEvent. | [M] |
+| STAB016 | medium | Chunk and entity unload cleanup where applicable | Remove map entries when chunks or entities unload. | [M] |
+| STAB017 | high | Data backup before destructive migration | Back up data before a destructive schema or config migration. | [M] |
+| STAB018 | low | Version compatibility check at startup | Check server and plugin version compatibility at startup and warn clearly. | [M] |
+<!-- RULEBOOK:STAB:END -->
 
 ## References
 
