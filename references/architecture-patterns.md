@@ -4,24 +4,26 @@ Reference for `ARCH001`-`ARCH016`. Detection summary: `python scripts/analyze.py
 
 ## Rule index
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:ARCH:START -->
+| ID | Sev | Title | Fix | Flag |
 |---|---|---|---|---|
-| ARCH001 | medium | God class over 800 lines | Split by feature; keep lifecycle in the plugin main. | [M] |
-| ARCH002 | high | Work in `onEnable` that blocks or belongs in runtime code | Keep `onEnable` to wiring and state load; schedule runtime work. | [A] |
-| ARCH003 | medium | Static singleton accessor (`getInstance()`) | Constructor-inject services; no global mutable handle. | [A] |
-| ARCH004 | medium | `Bukkit.getPluginManager()` service lookup inside business logic | Pass the dependency in through the constructor. | [A] |
-| ARCH005 | medium | Listener registered in `onEnable` without a matching unregister | Track and unregister in `onDisable`, or use `HandlerList.unregisterAll(this)`. | [A] |
-| ARCH006 | low | Dependency constructed inline (`new HikariDataSource`, `HikariConfig`, `FileConfiguration`, JDBC connection) | Build it in one wiring method and inject it. | [A] |
-| ARCH007 | low | Package-by-layer layout | Move to package-by-feature. | [M] |
-| ARCH008 | medium | Command logic inside an event listener | Move shared action into a service method; call from command and listener. | [A] |
-| ARCH009 | low | Config key read inline in logic | Load into a typed config object at startup. | [A] |
-| ARCH010 | low | Hardcoded user-facing message | Use `messages.yml` through a message service. | [M] |
-| ARCH011 | high | `plugin.yml`/`paper-plugin.yml` without `api-version` | Add the API version matching the build target. | [A] |
-| ARCH012 | high | Descriptor without `main:` | Point `main:` at the plugin class (`paper-plugin.yml` uses `main`). | [A] |
-| ARCH013 | medium | Duplicate command registration for the same command name | Register each command once; remove the duplicate from descriptor or code. | [A] |
-| ARCH014 | medium | `@EventHandler` without `ignoreCancelled = true` on a cancellable event | Add `ignoreCancelled = true` unless cancelled events must be seen. | [A] |
-| ARCH015 | high | Blocking I/O in an event handler | Move I/O off the main thread using the async scheduler and a bounded queue. | [A] |
-| ARCH016 | medium | Owned resource without `onDisable` teardown | Close executors, schedulers, channels, and datasources in `onDisable`. | [A] |
+| ARCH001 | high | Valid plugin descriptor with name, version, main and api-version | Provide plugin.yml or paper-plugin.yml with name, version, main, and api-version. | [A] |
+| ARCH002 | medium | paper-plugin.yml only for Paper-only plugins | Use plugin.yml for Bukkit-compatible plugins; if both descriptors exist, keep name and version aligned. | [A] |
+| ARCH003 | medium | Paper API is compileOnly and not shaded | Declare the Paper API as compileOnly/provided and never bundle server classes. | [A] |
+| ARCH004 | medium | Shaded external libraries are relocated | Relocate every shaded library with Shadow or the Maven Shade plugin. | [M] |
+| ARCH005 | medium | Java version matches the target and is 21 or newer | Set the Maven/Gradle toolchain and release to Java 21 or newer for modern Paper. | [A] |
+| ARCH006 | low | Feature-oriented package layout | Use commands/, listeners/, services/, storage/, config/, gui/, compat/, util/ or package-by-feature. | [M] |
+| ARCH007 | medium | Register in onEnable and clean up in onDisable | Register listeners and commands in onEnable and unregister or cancel them in onDisable. | [A] |
+| ARCH008 | low | Config as a validated POJO with defaults | Load config once into a typed record with defaults and validation; pass it around. | [M] |
+| ARCH009 | medium | Commands registered in one place with declared permissions | Register every command once in onEnable and declare permissions in the descriptor. | [A] |
+| ARCH010 | low | Listeners registered in one place | Keep listener registration in one visible block in onEnable. | [M] |
+| ARCH011 | medium | No God class; main class only wires | Split large classes by feature; keep the main class to composition and lifecycle. | [A] |
+| ARCH012 | low | Public API separated from internal implementation | Move public types into an api/ package and keep implementation packages internal. | [M] |
+| ARCH013 | medium | PluginBootstrap and LifecycleEvents.COMMANDS for Paper Brigadier | Use PluginBootstrap plus LifecycleEvents.COMMANDS when using the Paper plugin loader. | [M] |
+| ARCH014 | medium | getCommand result is null-checked before use | Check the PluginCommand for null and fail with a clear IllegalStateException when absent. | [A] |
+| ARCH015 | medium | Bounded, named thread pools shut down on disable | Use a bounded named ExecutorService and shut it down in onDisable. | [A] |
+| ARCH016 | low | README, CHANGELOG, LICENSE and versioning are present | Add README, CHANGELOG, LICENSE, and a clear versioning scheme. | [M] |
+<!-- RULEBOOK:ARCH:END -->
 
 ## Package-by-feature layout (ARCH001, ARCH007)
 

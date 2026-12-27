@@ -174,6 +174,30 @@ class GeneratedFilesTests(unittest.TestCase):
     def test_credits_fallback_without_authors(self) -> None:
         text = fork.credits_text("a/b", "c/d", "NOASSERTION", [])
         self.assertIn("See upstream repository history", text)
+        self.assertNotIn("same upstream license", text)
+        self.assertIn("could not be determined", text)
+
+    def test_write_fork_files_warns_on_unknown_license(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "src").mkdir()
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                fork.write_fork_files(base, "ProjectUnified/MineLib", "me/MineLib", "abc123", "NOASSERTION", [])
+            self.assertIn("warning", err.getvalue())
+            credits = (base / "CREDITS.md").read_text(encoding="utf-8")
+            self.assertNotIn("same upstream license", credits)
+
+    def test_write_fork_files_known_license_has_no_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "src").mkdir()
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                fork.write_fork_files(base, "ProjectUnified/MineLib", "me/MineLib", "abc123", "MIT", ["alice"])
+            self.assertEqual(err.getvalue(), "")
+            credits = (base / "CREDITS.md").read_text(encoding="utf-8")
+            self.assertIn("same upstream license", credits)
 
     def test_workflow_documents_github_token_caveat(self) -> None:
         text = fork.workflow_text()

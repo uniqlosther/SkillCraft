@@ -163,8 +163,24 @@ def resolve_upstream_ref(root: Path, upstream: str, run: Runner = run_command) -
     return sha
 
 
+def license_is_known(license_spdx: str) -> bool:
+    return license_spdx.strip().upper() not in {"", "NOASSERTION", "OTHER", "UNKNOWN"}
+
+
 def credits_text(upstream: str, target: str, license_spdx: str, authors: list[str]) -> str:
     author_lines = "\n".join(f"- {author}" for author in authors) if authors else "- See upstream repository history"
+    if license_is_known(license_spdx):
+        license_note = (
+            f"Upstream license: `{license_spdx}`. See the upstream repository's `LICENSE` file for full terms.\n"
+            "Fork-only changes are documented in git history and are distributed under the same upstream license "
+            "unless a file states otherwise.\n"
+        )
+    else:
+        license_note = (
+            f"Upstream license could not be determined automatically (GitHub reported `{license_spdx}`). "
+            "Review the upstream repository's `LICENSE` file manually and replace this note before distributing. "
+            "Do not assume fork-only changes carry the same license as upstream.\n"
+        )
     return (
         "# Credits\n\n"
         f"This repository is a fork of [`{upstream}`](https://github.com/{upstream}); "
@@ -172,9 +188,7 @@ def credits_text(upstream: str, target: str, license_spdx: str, authors: list[st
         "## Upstream authors and contributors\n\n"
         f"{author_lines}\n\n"
         "## Upstream license\n\n"
-        f"Upstream license: `{license_spdx}`. See the upstream repository's `LICENSE` file for full terms.\n"
-        "Fork-only changes are documented in git history and are distributed under the same upstream license "
-        "unless a file states otherwise.\n"
+        f"{license_note}"
     )
 
 
@@ -224,6 +238,12 @@ def write_fork_files(
     workflow = root / ".github" / "workflows" / "update-upstream.yml"
     workflow.parent.mkdir(parents=True, exist_ok=True)
     workflow.write_text(workflow_text(), encoding="utf-8", newline="\n")
+    if not license_is_known(license_spdx):
+        print(
+            f"warning: upstream license could not be determined (got {license_spdx!r}); "
+            "review the upstream LICENSE file manually before distributing.",
+            file=sys.stderr,
+        )
     credits = credits_text(upstream, target, license_spdx, authors)
     if pasta_ref:
         credits += PASTA_CREDIT

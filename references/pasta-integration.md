@@ -34,9 +34,10 @@ Never pick the bytecode lane silently while sources are present.
   teleport patterns to Folia APIs. Any plugin can still be unsafe on Folia for
   reasons bytecode patching cannot see (shared mutable state, unsafe world
   access from region threads, plugin-owned threads, chunk assumptions).
-- **The `SEC001`–`SEC007` checks do not run on bytecode.** `scripts/analyze.py`
+- **The `SEC001`–`SEC030` checks do not run on bytecode.** `scripts/analyze.py`
   is a source analyzer. A patched JAR has not been checked for permission gaps,
-  unvalidated input, hardcoded secrets, SQL injection, SSRF, or op escalation.
+  unvalidated input, hardcoded secrets, SQL injection, SSRF, op escalation, or
+  the other SEC rules.
 - **Staging server required.** pasta's own README states: "Bytecode
   transformation cannot guarantee that every Bukkit plugin is Folia-safe. Test
   patched plugins on a staging server before production use." `scripts/pasta.py`
@@ -55,7 +56,8 @@ python scripts/pasta.py \
 |---|---|
 | `--jar PATH` | Compiled plugin JAR to patch. Required. |
 | `--pasta-jar PATH` | pasta CLI JAR. Falls back to `PASTA_CLI_JAR`. |
-| `--download URL` | Fetch the pasta CLI JAR from this URL before patching. The only network access the script performs. Without `--pasta-jar` or `PASTA_CLI_JAR`, the download goes to `$XDG_CACHE_HOME/skillcraft/Folia-Phantom-CLI-2.0.0.jar` (default `~/.cache/...`) so JARs never land in the repo. |
+| `--download URL` | Fetch the pasta CLI JAR from this URL before patching. The only network access the script performs. Requires `--sha256 HASH`; HTTPS only; host allowlist `github.com` and `*.githubusercontent.com`; 100 MB cap. The file is downloaded to a temp file and its SHA-256 is verified before it is moved into place and executed. Without `--pasta-jar` or `PASTA_CLI_JAR`, the download goes to `$XDG_CACHE_HOME/skillcraft/Folia-Phantom-CLI-2.0.0.jar` (default `~/.cache/...`) so JARs never land in the repo. |
+| `--sha256 HASH` | Expected 64-character hex SHA-256 of the `--download` file. Required with `--download`; verified before execution. |
 | `--output DIR` | Output directory. Default `patched-plugins`. |
 | `--java EXE` | Java executable. Default `java`. |
 
@@ -68,12 +70,14 @@ pasta is invoked as:
 The script prints a JSON report to stdout:
 
 - `input`, `output_dir`, `pasta_jar`
-- `patched_files` — every `.jar` in the output directory after the run
+- `patched_files` — only `.jar` files that are new or whose content changed during this run; stale JARs already present in the output directory are not reported
 - `runtime_safety_warning` — the pasta staging-server warning, always present
 - `status` — `patched`, `failed`, or `partial` with an `error` string
 
-Exit codes: `0` patched output produced; `1` pasta exited non-zero or produced
-no JAR; `2` missing or invalid input/CLI path.
+Exit codes: `0` patched output produced; `1` pasta exited non-zero, produced
+no new/changed JAR, or the run failed; `2` missing or invalid input/CLI path,
+or a refused download (missing `--sha256`, non-HTTPS URL, disallowed host, size
+cap exceeded, or SHA-256 mismatch).
 
 pasta's own stdout and stderr are forwarded to stderr so the JSON on stdout
 stays machine-readable.
@@ -100,7 +104,8 @@ python scripts/fork.py --repo-dir . --upstream ProjectUnified/MineLib --pasta-re
 ## Handling notes
 
 - Download the CLI from the upstream release assets page and pin a release tag;
-  verify the JAR source before running it.
+  when using `--download URL`, pass the matching `--sha256 HASH` from the
+  release or a trusted checksum list, and verify the JAR source before running it.
 - Keep `Folia-Phantom-CLI-*.jar` and the patched output out of version control
   (`*.jar` and `patched-plugins/` are gitignored).
 - The patched JAR still needs a manual Folia test (`references/migration-patterns.md`

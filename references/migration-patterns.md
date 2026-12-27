@@ -64,16 +64,17 @@ public final class AnnounceTask {
 }
 ```
 
-After (`SchedulerFacade.java` plus caller):
+After (`SchedulerFacade.java` plus caller). The facade uses reflection so it compiles against Bukkit only and links on Spigot, Paper, and Folia from one JAR:
 
 ```java
 package dev.example;
 
-import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
-import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import java.lang.reflect.Method;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 final class SchedulerFacade {
@@ -95,10 +96,20 @@ final class SchedulerFacade {
 
     void runRegion(Location location, Runnable job) {
         if (FOLIA) {
-            plugin.getServer().getRegionScheduler().execute(plugin, location, job);
-        } else {
-            Bukkit.getScheduler().runTask(plugin, job);
+            try {
+                Class<?> regionType = Class.forName(
+                        "io.papermc.paper.threadedregions.scheduler.RegionScheduler");
+                Object server = plugin.getServer();
+                Object scheduler = server.getClass().getMethod("getRegionScheduler").invoke(server);
+                Method execute = regionType.getMethod(
+                        "execute", Plugin.class, Location.class, Runnable.class);
+                execute.invoke(scheduler, plugin, location, job);
+                return;
+            } catch (ReflectiveOperationException | LinkageError ignored) {
+                plugin.getLogger().warning("Region scheduler lookup failed; using the Bukkit scheduler");
+            }
         }
+        Bukkit.getScheduler().runTask(plugin, job);
     }
 
     void repeatForPlayer(Player player, long delayTicks, long periodTicks, Runnable job) {
@@ -109,25 +120,38 @@ final class SchedulerFacade {
             return;
         }
         if (FOLIA) {
-            EntityScheduler scheduler = player.getScheduler();
-            ScheduledTask task = scheduler.runAtFixedRate(plugin, scheduled -> {
-                if (player.isValid()) {
-                    job.run();
+            try {
+                Class<?> entityType = Class.forName(
+                        "io.papermc.paper.threadedregions.scheduler.EntityScheduler");
+                Object scheduler = player.getClass().getMethod("getScheduler").invoke(player);
+                Method runAtFixedRate = entityType.getMethod(
+                        "runAtFixedRate", Plugin.class, Consumer.class, Runnable.class, long.class, long.class);
+                Consumer<Object> task = scheduled -> {
+                    if (player.isValid()) {
+                        job.run();
+                    }
+                };
+                Runnable retired = () -> plugin.getLogger().fine("Player retired before task ran");
+                Object scheduled = runAtFixedRate.invoke(
+                        scheduler, plugin, task, retired, delayTicks, periodTicks);
+                if (scheduled == null) {
+                    plugin.getLogger().fine("Player scheduler rejected task");
                 }
-            }, () -> plugin.getLogger().fine("Player retired before task ran"), delayTicks, periodTicks);
-            if (task == null) {
-                plugin.getLogger().fine("Player scheduler rejected task");
+                return;
+            } catch (ReflectiveOperationException | LinkageError ignored) {
+                plugin.getLogger().warning("Entity scheduler lookup failed; using the Bukkit scheduler");
             }
-        } else {
-            Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-                if (player.isValid()) {
-                    job.run();
-                }
-            }, delayTicks, periodTicks);
         }
+        Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (player.isValid()) {
+                job.run();
+            }
+        }, delayTicks, periodTicks);
     }
 }
 ```
+
+The reflection strings are only resolved inside the `FOLIA` branch. No `io.papermc.paper.threadedregions.*` import appears in the shared class, so a Spigot server never links a Folia-only type.
 
 Caller:
 
@@ -158,6 +182,7 @@ Rules that must hold in the result:
 
 - Exactly one class owns scheduler lookups (`FOLIA007`).
 - Legacy `Bukkit.getScheduler()` appears only in the non-Folia branch of the facade, and the facade contains the `Class.forName("io.papermc.paper.threadedregions.RegionizedServer")` probe (`FOLIA002`, `FOLIA006`).
+- The shared facade has no Folia-only imports; the Folia scheduler types are loaded reflectively only after detection succeeds, so the same JAR links and runs on Spigot.
 - Every delay and period is >= 1 (`FOLIA004`).
 - Entity work uses the retired callback or `isValid()` (`FOLIA010`).
 
@@ -179,9 +204,17 @@ player.teleportAsync(target).whenComplete((moved, error) -> {
 });
 ```
 
+Spigot fallback (only when the plugin must also link and run on Spigot, behind platform detection or a Paper-only adapter class):
+
+```java
+if (!player.teleport(target)) {
+    plugin.getLogger().warning("Teleport failed for " + player.getUniqueId());
+}
+```
+
 Call `teleportAsync` on the entity's owning thread, then let the future complete. Never call `.get()` or `.join()`. If the plugin needs to act after arrival, put that action inside the completion callback; do not assume the destination chunk is loaded on the calling thread.
 
-For non-player entities use the same API. For players, the destination `Location` should be cloned before the async hop.
+For non-player entities use the same API. For players, the destination `Location` should be cloned before the async hop. On Spigot the fallback is the synchronous `player.teleport(target)`; keep the `teleportAsync` call in a Paper/Folia adapter loaded only after detection so Spigot never links the Paper-only method.
 
 ## 4. Confine or make static state concurrent (`FOLIA005`)
 
@@ -302,7 +335,15 @@ location.getWorld().getChunkAtAsync(location).thenAccept(chunk -> {
 });
 ```
 
-`getChunkAtAsync` is the mechanical `--fix` target for `getChunkAt(`. Keep the continuation short and schedule the mutation on the owning region.
+Spigot fallback (synchronous, only when the plugin must run on Spigot without the Paper API):
+
+```java
+Chunk chunk = location.getWorld().getChunkAt(location);
+Block block = chunk.getBlock(location.getBlockX() & 0xF, location.getBlockY(), location.getBlockZ() & 0xF);
+block.setType(Material.STONE);
+```
+
+`getChunkAtAsync` is the mechanical `--fix` target for `getChunkAt(`. Keep the continuation short and schedule the mutation on the owning region. Keep the Spigot `getChunkAt` path in a platform adapter or behind detection so the shared class does not require the Paper API.
 
 ## 12. Keep world mutations on the region thread (`FOLIA012`, `FOLIA013`, `FOLIA014`)
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -133,7 +134,9 @@ class PastaRunnerTests(unittest.TestCase):
 
     def test_download_writes_bytes_without_shell(self) -> None:
         payload = b"PK\x03\x04downloaded"
+        digest = hashlib.sha256(payload).hexdigest()
         target = self.root / "cache" / "pasta-cli.jar"
+        url = "https://github.com/Summer110622/pasta/releases/download/v2.0.0/Folia-Phantom-CLI-2.0.0.jar"
 
         class FakeResponse(io.BytesIO):
             def __enter__(self) -> "FakeResponse":
@@ -143,10 +146,106 @@ class PastaRunnerTests(unittest.TestCase):
                 self.close()
 
         with mock.patch("urllib.request.urlopen", return_value=FakeResponse(payload)) as urlopen:
-            written = pasta.download_pasta("https://example.invalid/pasta.jar", target)
+            written = pasta.download_pasta(url, target, digest)
         urlopen.assert_called_once()
         self.assertEqual(written, target)
         self.assertEqual(target.read_bytes(), payload)
+
+    def test_download_requires_sha256_flag(self) -> None:
+        def runner(command: list[str]) -> subprocess.CompletedProcess[str]:
+            raise AssertionError("runner must not be called")
+
+        with mock.patch("urllib.request.urlopen") as urlopen:
+            code, report, err = self.invoke(
+                [
+                    "--jar",
+                    str(self.plugin),
+                    "--download",
+                    "https://github.com/Summer110622/pasta/releases/download/v2.0.0/Folia-Phantom-CLI-2.0.0.jar",
+                    "--output",
+                    str(self.output),
+                ],
+                runner,
+            )
+        self.assertEqual(code, 2)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("--sha256", report["error"])
+        self.assertIn("--sha256", err)
+        urlopen.assert_not_called()
+
+    def test_wrong_sha256_refuses_without_writing_target(self) -> None:
+        payload = b"PK\x03\x04tampered"
+        target = self.root / "cache" / "pasta-cli.jar"
+        url = "https://github.com/Summer110622/pasta/releases/download/v2.0.0/Folia-Phantom-CLI-2.0.0.jar"
+
+        class FakeResponse(io.BytesIO):
+            def __enter__(self) -> "FakeResponse":
+                return self
+
+            def __exit__(self, *exc_info: object) -> None:
+                self.close()
+
+        with mock.patch("urllib.request.urlopen", return_value=FakeResponse(payload)):
+            with self.assertRaisesRegex(ValueError, "sha256 mismatch"):
+                pasta.download_pasta(url, target, "0" * 64)
+        self.assertFalse(target.exists())
+        self.assertEqual(list(target.parent.iterdir()), [])
+
+    def test_non_https_url_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            pasta.validate_download_url("http://github.com/a/b.jar")
+
+    def test_disallowed_host_is_refused(self) -> None:
+        for url in (
+            "https://example.invalid/pasta.jar",
+            "https://github.com.evil.example/pasta.jar",
+            "https://evilgithubusercontent.com/pasta.jar",
+        ):
+            with self.assertRaisesRegex(ValueError, "github.com"):
+                pasta.validate_download_url(url)
+
+    def test_old_jar_is_not_reported_after_empty_run(self) -> None:
+        self.output.mkdir(parents=True)
+        (self.output / "old.jar").write_bytes(b"PK\x03\x04stale")
+
+        def runner(command: list[str]) -> subprocess.CompletedProcess[str]:
+            return completed(0)
+
+        code, report, _ = self.invoke(
+            ["--jar", str(self.plugin), "--pasta-jar", str(self.pasta_jar), "--output", str(self.output)],
+            runner,
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["patched_files"], [])
+
+    def test_only_new_or_changed_jars_are_reported(self) -> None:
+        self.output.mkdir(parents=True)
+        (self.output / "old.jar").write_bytes(b"PK\x03\x04stale")
+        (self.output / "same.jar").write_bytes(b"PK\x03\x04same")
+
+        def runner(command: list[str]) -> subprocess.CompletedProcess[str]:
+            (self.output / "new.jar").write_bytes(b"PK\x03\x04new")
+            (self.output / "same.jar").write_bytes(b"PK\x03\x04same")
+            return completed(0)
+
+        code, report, _ = self.invoke(
+            ["--jar", str(self.plugin), "--pasta-jar", str(self.pasta_jar), "--output", str(self.output)],
+            runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(report["patched_files"], ["new.jar"])
+
+        def changing_runner(command: list[str]) -> subprocess.CompletedProcess[str]:
+            (self.output / "old.jar").write_bytes(b"PK\x03\x04patched")
+            return completed(0)
+
+        code, report, _ = self.invoke(
+            ["--jar", str(self.plugin), "--pasta-jar", str(self.pasta_jar), "--output", str(self.output)],
+            changing_runner,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(report["patched_files"], ["old.jar"])
 
 
 if __name__ == "__main__":

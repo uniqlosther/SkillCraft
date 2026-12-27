@@ -4,38 +4,40 @@ Use this checklist during the Harden and Verify phases. Every command handler, e
 
 ## Analyzer security rules
 
-| Rule | Meaning | Fix |
-| --- | --- | --- |
-| `SEC001` | Command handler or `TabExecutor` body has no `sender.hasPermission(...)` check. | Check permission before any work and return a message on denial. |
-| `SEC002` | Player input reaches a command, file, or numeric sink without validation. | Validate length, pattern, range, and existence; fail closed. |
-| `SEC003` | Hardcoded secret or credential-like literal. | Remove it, rotate it, load configuration from a non-committed source. |
-| `SEC004` | String concatenation reaches SQL or shell execution. | Use `PreparedStatement` or an argument list. |
-| `SEC005` | User-controlled value reaches URL/URI construction. | Allowlist scheme/host, block private address ranges, add timeouts and response size limits. |
-| `SEC006` | Auth bypass via op grant or privilege escalation from command input. | Remove the escalation path; gate on an explicit permission node. |
-| `SEC007` | Command block in `plugin.yml`/`paper-plugin.yml` declares no `permission:`. | Add a permission node and a matching `permissions:` entry. |
-| `SEC008` | Permission declared in the descriptor but never enforced in code. | Call `hasPermission` at the command/service entry point. |
-| `SEC009` | `setOp` reached from command input. | Never grant op from a command path; use an explicit permission and audited flow. |
-| `SEC010` | Path traversal in file handling. | Resolve against a fixed root, normalize, reject escapes (`..`, absolute, symlink). |
-| `SEC011` | Zip slip during archive extraction. | Validate each entry name stays under the destination before writing. |
-| `SEC012` | Deserialization of untrusted bytes (`ObjectInputStream`, etc.). | Use a typed, validated format such as schema-checked JSON. |
-| `SEC013` | Weak random (`java.util.Random`, `Math.random`) used for tokens. | Use `SecureRandom` or `UUID.randomUUID`. |
-| `SEC014` | Hardcoded admin name/UUID bypass. | Gate on permission nodes, not embedded identities. |
-| `SEC015` | Command without rate limiting. | Debounce expensive commands per sender and log repeated attempts. |
-| `SEC016` | Log injection through unsanitized player text. | Strip newlines and control characters before logging input. |
-| `SEC017` | SQL `LIKE` wildcard injection. | Escape `%`, `_`, and the escape character in user input used with `LIKE`. |
-| `SEC018` | Reflection on an untrusted class name (`Class.forName(input)`). | Map allowed names to classes explicitly. |
-| `SEC019` | `ScriptEngine` / script evaluation of input. | Remove evaluation; use a typed parser or fixed command table. |
-| `SEC020` | `ProcessBuilder` or `Runtime.exec` built from player input. | Use fixed argument lists and allowlisted operations only. |
-| `SEC021` | Unsafe YAML deserialization (`Yaml.load`/`loadAs` on untrusted bytes with default constructor). | Use `SafeConstructor` and validate resulting types. |
-| `SEC022` | Tab completer without permission filter. | Filter completions by permission so hidden commands are not disclosed. |
-| `SEC023` | Negation-only permission check (`!node`). | Require an explicit positive permission node. |
-| `SEC024` | Player name used as identity. | Key identity on UUID; names change and can be spoofed through proxies. |
-| `SEC025` | Trusting `X-Forwarded-For` without a trusted proxy check. | Honor forwarding headers only from known proxies; otherwise socket address. |
-| `SEC026` | TLS verification disabled (trust-all manager, hostname verifier). | Remove trust-all managers/verifiers; fix the certificate chain. |
-| `SEC027` | MD5/SHA-1 used for passwords. | Use bcrypt, scrypt, or Argon2 with per-user salt. |
-| `SEC028` | Plaintext password storage. | Store only a salted KDF hash; never log or persist the plaintext. |
-| `SEC029` | Non-cryptographic nonce. | Use `SecureRandom` for nonces, salts, and session identifiers. |
-| `SEC030` | Clipboard/schematic load from untrusted input. | Resolve schematics from a fixed allowlisted directory and validate file type. |
+<!-- RULEBOOK:SEC:START -->
+| ID | Sev | Title | Fix | Flag |
+|---|---|---|---|---|
+| SEC001 | critical | Permission check on every command root and subcommand | Declare and check sender.hasPermission(...) before any command work. | [A] |
+| SEC002 | medium | Console and non-player handling is explicit | Use sender instanceof Player before casting; handle console explicitly. | [A] |
+| SEC003 | high | Least-privilege default permissions | Use default: false or op only where appropriate; never default: op for player commands. | [A] |
+| SEC004 | critical | No setOp(true) from command paths | Remove op escalation from commands and use a dedicated permission node. | [A] |
+| SEC005 | high | No dispatchCommand with unvalidated user input | Allowlist the command and arguments before dispatchCommand. | [A] |
+| SEC006 | critical | No Runtime.exec or ProcessBuilder with user input | Remove OS command execution from player input; use fixed argument lists and allowlisted operations only. | [A] |
+| SEC007 | high | No Class.forName, setAccessible, Unsafe or MethodHandles without review | Isolate and document reflection; never use it on player-controlled names. | [A] |
+| SEC008 | critical | No ObjectInputStream, unsafe YAML, ScriptEngine or URLClassLoader | Use a typed, validated parser; enable SafeConstructor when loading YAML. | [A] |
+| SEC009 | critical | SQL uses PreparedStatement placeholders only | Replace concatenated SQL with PreparedStatement placeholders and bound parameters. | [A] |
+| SEC010 | high | DB resources closed with try-with-resources | Open Connection, Statement, and ResultSet in try-with-resources. | [A] |
+| SEC011 | high | Numeric validation: isFinite, bounds, overflow, cents or BigDecimal | Reject non-finite, out-of-range, or overflowing numbers and use BigDecimal or integer cents for money. | [A] |
+| SEC012 | medium | UUID parsing validated | Wrap UUID.fromString in try/catch for IllegalArgumentException. | [A] |
+| SEC013 | critical | Path traversal: canonicalize and stay under root | Resolve against a fixed root, call normalize/toRealPath, and require startsWith(root). | [A] |
+| SEC014 | critical | Zip slip and zip bomb protections | Validate every entry name stays under the destination and cap entry count and total size. | [A] |
+| SEC015 | high | SSRF: HTTPS allowlist, timeout, no redirects, private IP block | Allowlist HTTPS hosts, block private/link-local addresses, disable redirects, and set timeouts. | [A] |
+| SEC016 | high | MiniMessage injection: use Placeholder.unparsed and strip click/hover/insertion | Use Placeholder.unparsed for player text and strip click/hover/insertion tags. | [A] |
+| SEC017 | medium | PDC tamper check: identifier plus signature, not lore | Store an identifier and an HMAC signature in the PDC and verify both before trusting an item. | [A] |
+| SEC018 | high | Item dupe race: entity-thread inventory, debounce, atomic re-check | Mutate inventories on the owning thread, debounce clicks, and re-check the item atomically before remove/add. | [A] |
+| SEC019 | high | Book, sign, tab-complete and packet DoS caps and rate limits | Cap page length, entry count, packet rate, and tab-complete results; add a per-player rate limit. | [A] |
+| SEC020 | medium | Rate-limit commands and webhooks | Add a token bucket or cooldown per sender for expensive commands and webhooks. | [A] |
+| SEC021 | critical | No hardcoded secrets; no secrets in logs | Remove the value, rotate it, and load configuration from a non-committed source. | [A] |
+| SEC022 | medium | Webhook URL validation and rate limit | Validate the webhook host over HTTPS and rate-limit outbound calls. | [A] |
+| SEC023 | medium | Update checker is opt-in; no surprise outbound calls | Make update checks opt-in and document every outbound request. | [A] |
+| SEC024 | high | No logging of passwords, tokens or session data | Redact credentials and session data before logging. | [A] |
+| SEC025 | medium | Config injection: validate keys, no arbitrary class instantiation | Map allowed config names to classes explicitly; never instantiate a class named by config. | [A] |
+| SEC026 | medium | Placeholder injection: do not parse third-party placeholders into trusted components | Insert third-party placeholder output with Placeholder.unparsed or sanitize it first. | [A] |
+| SEC027 | medium | Command suggestion injection: validate tab-complete input | Validate and allowlist tab-complete input before using it. | [A] |
+| SEC028 | high | World and block protections: no unauthorized block or entity mutation | Check region ownership and permission before mutating blocks or entities. | [M] |
+| SEC029 | high | PlayerCommandPreprocessEvent handlers must not trust the raw string | Parse the raw command safely and allowlist what you dispatch or execute. | [A] |
+| SEC030 | medium | Permission wildcard * must not be assumed | Check explicit permission nodes instead of hasPermission("*"). | [A] |
+<!-- RULEBOOK:SEC:END -->
 
 ## Commands
 

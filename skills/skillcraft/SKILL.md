@@ -88,13 +88,13 @@ Order the work:
 
 ### 6. Convert and fix
 
-Convert to Paper APIs where the connected server is Paper or Folia, keeping a Spigot/Paper code path through a `SchedulerFacade`. Builds target the Paper API version found in the build file. Every scheduler lookup and call stays inside the single facade class (`FOLIA007`). Safe automated fixes are limited to three transforms:
+Convert to Paper APIs where the connected server is Paper or Folia, keeping a Spigot/Paper code path through a `SchedulerFacade`. Builds target the Paper API version found in the build file. Every scheduler lookup and call stays inside the single facade class (`FOLIA007`). Suggested regex transforms (not behaviour-preserving; review before applying):
 
 - `teleport(...)` -> `teleportAsync(...)`
 - `ChatColor` -> MiniMessage skeleton
 - `getChunkAt(...)` -> `getChunkAtAsync(...)`
 
-`python scripts/analyze.py <dir> --fix` prints a diff; add `--apply` to write. Anything else is done by hand.
+`python scripts/analyze.py <dir> --fix` prints a diff; `--fix --apply --unsafe-regex` writes after review. Anything else is done by hand.
 
 ### 7. Harden
 
@@ -125,7 +125,7 @@ Report findings with rule, file, line, fix, and what was left unchanged. State w
 
 ### 13. Optional: fork or bytecode
 
-Fork: use GitFile's `update-upstream.yml` workflow (pinned commit `c41c7726ceada3dba2f9165aba6efe1211d7cd63`) or `scripts/fork.py`; keep attribution and license. Bytecode: `scripts/pasta.py` fetches and runs `Folia-Phantom-CLI` against source-less plugins only; check upstream release before pinning a version.
+Fork: use GitFile's `update-upstream.yml` workflow (pinned commit `c41c7726ceada3dba2f9165aba6efe1211d7cd63`) or `scripts/fork.py`; keep attribution and license. Bytecode: `scripts/pasta.py` runs an externally supplied `Folia-Phantom-CLI` JAR against source-less plugins only; `--download URL` requires `--sha256 HASH` (HTTPS, github.com / *.githubusercontent.com allowlist, 100 MB cap, hash verified before execution). Check the upstream release before pinning a version.
 
 ## Analyzer
 
@@ -137,7 +137,7 @@ python scripts/analyze.py <plugin-dir> --markdown       # explicit markdown
 python scripts/analyze.py <plugin-dir> --category FOLIA
 python scripts/analyze.py <plugin-dir> --severity high
 python scripts/analyze.py <plugin-dir> --fix            # print diff
-python scripts/analyze.py <plugin-dir> --fix --apply    # write safe fixes
+python scripts/analyze.py <plugin-dir> --fix --apply --unsafe-regex  # write after review
 ```
 
 Every finding carries `rule`, `severity`, `file`, `line`, `snippet`, `message`, `fix`, and `automated`. Exit codes: 0 clean, 1 findings, 2 analyzer error. The report header says it is heuristic.

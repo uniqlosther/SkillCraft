@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -126,6 +128,104 @@ class RenderingTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 2)
         self.assertIn("not found", proc.stderr.lower())
+
+    def test_cli_category_is_case_insensitive(self) -> None:
+        script = ROOT / "scripts" / "analyze.py"
+        for value in ("FOLIA", "folia", "Folia"):
+            with self.subTest(value=value):
+                proc = subprocess.run(
+                    [sys.executable, str(script), str(BAD / "legacy-scheduler"),
+                     "--category", value, "--format", "json"],
+                    capture_output=True, text=True, encoding="utf-8", check=False,
+                )
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout)["rule_counts"], {"FOLIA002": 1})
+
+    def test_source_files_skips_build_dirs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "src"
+            src.mkdir()
+            (src / "Main.java").write_text("class Main {}", encoding="utf-8")
+            for skipped in (".git", "target", "build", "out", ".gradle", ".idea"):
+                folder = root / skipped
+                folder.mkdir()
+                (folder / "Ignored.java").write_text("class Ignored {}", encoding="utf-8")
+            found = {path.relative_to(root).as_posix() for path in analyze._source_files(root)}
+            self.assertEqual(found, {"src/Main.java"})
+
+
+class SuggestedFixTests(unittest.TestCase):
+    """Offline checks for the gated regex rewrite path."""
+
+    def _copy_fixture(self, tmp: str) -> Path:
+        target = Path(tmp) / "sync-teleport"
+        shutil.copytree(BAD / "sync-teleport", target)
+        return target
+
+    def _snapshot(self, root: Path) -> dict[str, str]:
+        return {
+            path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+            for path in root.rglob("*") if path.is_file()
+        }
+
+    def test_fix_prints_diff_and_leaves_tree_untouched(self) -> None:
+        script = ROOT / "scripts" / "analyze.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            target = self._copy_fixture(tmp)
+            before = self._snapshot(target)
+            proc = subprocess.run(
+                [sys.executable, str(script), str(target), "--fix"],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn(
+                "SUGGESTED REGEX REWRITE — review before applying; "
+                "return types and control flow can change.",
+                proc.stdout,
+            )
+            self.assertIn("teleportAsync", proc.stdout)
+            self.assertEqual(self._snapshot(target), before)
+
+    def test_apply_without_unsafe_regex_refuses_and_leaves_tree_untouched(self) -> None:
+        script = ROOT / "scripts" / "analyze.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            target = self._copy_fixture(tmp)
+            before = self._snapshot(target)
+            proc = subprocess.run(
+                [sys.executable, str(script), str(target), "--fix", "--apply"],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("--unsafe-regex", proc.stderr)
+            self.assertEqual(self._snapshot(target), before)
+
+    def test_apply_with_unsafe_regex_prints_files_and_writes(self) -> None:
+        script = ROOT / "scripts" / "analyze.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            target = self._copy_fixture(tmp)
+            before = self._snapshot(target)
+            proc = subprocess.run(
+                [sys.executable, str(script), str(target), "--fix", "--apply", "--unsafe-regex"],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("modifying: ", proc.stdout)
+            self.assertIn("teleportAsync", proc.stdout)
+            after = self._snapshot(target)
+            self.assertNotEqual(after, before)
+            changed = [name for name in after if after[name] != before.get(name)]
+            self.assertTrue(changed)
+            self.assertIn("teleportAsync", "\n".join(after[name] for name in changed))
+
+    def test_json_has_suggested_fix_and_legacy_alias(self) -> None:
+        target = (BAD / "sync-teleport").resolve()
+        report = analyze.summarize(analyze.scan_plugin(target), target)
+        items = [item for item in report["findings"] if item["rule"] == "FOLIA003"]
+        self.assertTrue(items)
+        for item in items:
+            self.assertIn("suggested_fix", item)
+            self.assertEqual(item["safe_fix"], item["suggested_fix"])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synchronize SKILL.md rule tables with the RULES dict from analyze.py.
+"""Synchronize rule tables with the RULES dict from analyze.py.
 
 RULES is the single source of truth for rule IDs, severities, titles,
 remediation text, and automated/manual flags. Each family table is
@@ -21,6 +21,15 @@ TARGETS = (
     "skills/skillcraft/SKILL.md",
 )
 
+REFERENCE_TARGETS = {
+    "references/architecture-patterns.md": "architecture",
+    "references/performance-playbook.md": "performance",
+    "references/gui-patterns.md": "gui",
+    "references/color-and-text.md": "color",
+    "references/security-checklist.md": "security",
+    "references/stability-checklist.md": "stability",
+}
+
 FAMILY_ORDER = (
     "folia",
     "architecture",
@@ -40,6 +49,9 @@ FAMILY_PREFIX = {
     "security": "SEC",
     "stability": "STAB",
 }
+
+SKILL_HEADER = "| ID | severity | title | detection/fix summary | [A]/[M] |"
+REFERENCE_HEADER = "| ID | Sev | Title | Fix | Flag |"
 
 TABLE_BLOCK_RE = re.compile(r"(?:^\|[^\n]*\|[ \t]*$\n?)+", re.MULTILINE)
 
@@ -68,10 +80,10 @@ def sorted_family_rules(family: str) -> list[tuple[str, dict]]:
     return pairs
 
 
-def generate_table(family: str) -> str:
+def generate_table(family: str, header: str = SKILL_HEADER) -> str:
     """Render the Markdown table for one family from RULES."""
     lines = [
-        "| ID | severity | title | detection/fix summary | [A]/[M] |",
+        header,
         "|---|---|---|---|---|",
     ]
     for rule_id, rule in sorted_family_rules(family):
@@ -89,20 +101,27 @@ def generate_table(family: str) -> str:
 
 def find_family_table(text: str, prefix: str) -> re.Match | None:
     """Locate the existing Markdown table whose rows use this family prefix."""
-    row_re = re.compile(rf"^\|\s*{re.escape(prefix)}\d+\s*\|", re.MULTILINE)
+    row_re = re.compile(
+        rf"^\|\s*`?{re.escape(prefix)}\d+`?\s*\|", re.MULTILINE
+    )
     for match in TABLE_BLOCK_RE.finditer(text):
         if row_re.search(match.group(0)):
             return match
     return None
 
 
-def sync_text(text: str, label: str) -> str:
-    """Return text with every family table replaced from RULES."""
-    for family in FAMILY_ORDER:
+def sync_text(
+    text: str,
+    label: str,
+    families: tuple[str, ...] = FAMILY_ORDER,
+    header: str = SKILL_HEADER,
+) -> str:
+    """Return text with the requested family tables replaced from RULES."""
+    for family in families:
         prefix = FAMILY_PREFIX[family]
         start = f"<!-- RULEBOOK:{prefix}:START -->"
         end = f"<!-- RULEBOOK:{prefix}:END -->"
-        block = f"{start}\n{generate_table(family)}\n{end}"
+        block = f"{start}\n{generate_table(family, header)}\n{end}"
         marker_re = re.compile(
             re.escape(start) + r".*?" + re.escape(end), re.DOTALL
         )
@@ -144,6 +163,15 @@ def main(argv: list[str] | None = None) -> int:
         path = ROOT / relative
         current, newline = read_markdown(path)
         synced = sync_text(current, relative)
+        if synced != current:
+            changed.append((relative, path, current, synced, newline))
+
+    for relative, family in REFERENCE_TARGETS.items():
+        path = ROOT / relative
+        current, newline = read_markdown(path)
+        synced = sync_text(
+            current, relative, families=(family,), header=REFERENCE_HEADER
+        )
         if synced != current:
             changed.append((relative, path, current, synced, newline))
 

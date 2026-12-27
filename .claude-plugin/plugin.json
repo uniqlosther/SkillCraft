@@ -1,16 +1,13 @@
 {
   "name": "skillcraft",
-  "version": "2.0.0",
-  "description": "Make Bukkit, Paper, and Spigot Minecraft plugins Folia-supported; optionally patch compiled JARs with pasta and prepare a managed GitHub fork with GitFile.",
+  "version": "4.3.0",
+  "description": "Audit, harden, optimize, and port Minecraft Paper/Folia/Spigot plugins. 9 modes, 131 static rules, managed GitFile forks, optional pasta bytecode lane.",
   "author": {
-    "name": "uniqlovedb4",
-    "url": "https://github.com/uniqlovedb4"
+    "name": "uniqlosther",
+    "url": "https://github.com/uniqlosther"
   },
-  "homepage": "https://github.com/uniqlovedb4/skillcraft",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/uniqlovedb4/skillcraft.git"
-  },
+  "homepage": "https://github.com/uniqlosther/SkillCraft",
+  "repository": "https://github.com/uniqlosther/SkillCraft",
   "license": "MIT",
-  "keywords": ["minecraft", "folia", "paper", "bukkit", "migration", "skill"]
+  "keywords": ["minecraft", "paper", "folia", "spigot", "agent-skill", "claude-code", "opencode", "skillcraft"]
 }

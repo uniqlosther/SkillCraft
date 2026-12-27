@@ -77,7 +77,7 @@ def _r(
     family: str,
     remediation: str,
     automated: bool = False,
-    safe_fix: str | None = None,
+    suggested_fix: str | None = None,
 ) -> dict[str, object]:
     return {
         "title": title,
@@ -85,7 +85,7 @@ def _r(
         "family": family,
         "remediation": remediation,
         "automated": automated,
-        "safe_fix": safe_fix,
+        "suggested_fix": suggested_fix,
     }
 
 
@@ -253,7 +253,7 @@ class Finding:
     fix: str
     remediation: str
     automated: bool
-    safe_fix: str | None = None
+    suggested_fix: str | None = None
 
 
 def _rel(path: Path, root: Path) -> str:
@@ -292,12 +292,19 @@ def _finding(
         fix=remediation,
         remediation=remediation,
         automated=bool(meta.get("automated")),
-        safe_fix=meta.get("safe_fix") if isinstance(meta.get("safe_fix"), str) else None,
+        suggested_fix=meta.get("suggested_fix") if isinstance(meta.get("suggested_fix"), str) else None,
     )
 
 
+_EXCLUDED_SOURCE_DIRS = frozenset({".git", "target", "build", "out", ".gradle", ".idea"})
+
+
 def _source_files(root: Path) -> list[Path]:
-    return sorted(root.rglob("*.java"))
+    return sorted(
+        path
+        for path in root.rglob("*.java")
+        if not _EXCLUDED_SOURCE_DIRS.intersection(path.relative_to(root).parts[:-1])
+    )
 
 
 def _descriptor_files(root: Path) -> list[Path]:
@@ -1139,7 +1146,12 @@ def summarize(findings: Iterable[Finding], target: str | Path) -> dict[str, obje
         "heuristic": True,
         "finding_count": len(items),
         "rule_counts": dict(sorted(counts.items())),
-        "findings": [asdict(item) for item in items],
+        # `safe_fix` is kept as a legacy alias for `suggested_fix`; it is a
+        # suggestion for manual review, not a guarantee of safe transformation.
+        "findings": [
+            {**asdict(item), "safe_fix": item.suggested_fix}
+            for item in items
+        ],
         "disclaimer": (
             "Heuristic static analysis only. Findings are not runtime proof of Folia "
             "safety, thread safety, or security."
@@ -1194,14 +1206,15 @@ def to_markdown(report: dict[str, object]) -> str:
         lines.append(f"- Message: {item.get('message', '')}")
         lines.append(f"- Fix: {item.get('fix') or item.get('remediation', '')}")
         lines.append(f"- Automated: {'yes' if item.get('automated') else 'no'}")
-        if item.get("safe_fix"):
-            lines.append(f"- Safe transform: `{item['safe_fix']}`")
+        if item.get("suggested_fix"):
+            lines.append(f"- Suggested transform: `{item['suggested_fix']}`")
         lines.append("")
     return "\n".join(lines)
 
 
-# --- safe transforms -------------------------------------------------------
-# Only these three rewrites are automated. Everything else is a manual edit.
+# --- suggested regex transforms --------------------------------------------
+# Only these three regex rewrites are suggested. They are not behaviour-
+# preserving; review before applying. Everything else is a manual edit.
 
 _CHATCOLOR_TAGS = {
     "BLACK": "black", "DARK_BLUE": "dark_blue", "DARK_GREEN": "dark_green",
@@ -1261,8 +1274,9 @@ SAFE_FIXES = (
 
 
 def apply_safe_fixes(root: Path, write: bool) -> list[str]:
-    """Run the three sanctioned transforms. Returns unified diffs (and writes if asked)."""
+    """Run the three regex transforms. Returns unified diffs; writes only if asked."""
     root = Path(root)
+    changes: list[tuple[Path, str, str]] = []
     diffs: list[str] = []
     for path in _source_files(root):
         original = path.read_text(encoding="utf-8", errors="replace")
@@ -1279,7 +1293,11 @@ def apply_safe_fixes(root: Path, write: bool) -> list[str]:
             tofile=f"b/{rel}",
         )
         diffs.append("".join(diff))
-        if write:
+        changes.append((path, rel, updated))
+    if write and changes:
+        for _path, rel, _updated in changes:
+            print(f"modifying: {rel}")
+        for path, _rel_path, updated in changes:
             path.write_text(updated, encoding="utf-8", newline="\n")
     return diffs
 
@@ -1320,16 +1338,30 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--category",
         action="append",
+        type=str.lower,
         choices=FAMILIES,
-        help="limit to a rule family (repeatable)",
+        help="limit to a rule family, case-insensitive (repeatable)",
     )
     parser.add_argument(
         "--severity",
         choices=tuple(SEVERITY_ORDER),
         help="only report this severity and above",
     )
-    parser.add_argument("--fix", action="store_true", help="print the safe-fix diff")
-    parser.add_argument("--apply", action="store_true", help="write the safe-fix diff")
+    parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="print suggested regex rewrite diff (review before applying)",
+    )
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="write suggested regex rewrites (requires --unsafe-regex)",
+    )
+    parser.add_argument(
+        "--unsafe-regex",
+        action="store_true",
+        help="acknowledge suggested regex rewrites can change behaviour",
+    )
     return parser
 
 
@@ -1349,14 +1381,32 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: cannot read {root}: {error}", file=sys.stderr)
         return 2
 
-    if args.fix or args.apply:
+    if args.apply and not args.fix:
+        print("error: --apply requires --fix", file=sys.stderr)
+        return 2
+
+    if args.fix:
+        if args.apply and not args.unsafe_regex:
+            print(
+                "error: --fix --apply requires --unsafe-regex; "
+                "review the diff first, then re-run with --unsafe-regex",
+                file=sys.stderr,
+            )
+            return 2
+        print(
+            "SUGGESTED REGEX REWRITE — review before applying; "
+            "return types and control flow can change."
+        )
         diffs = apply_safe_fixes(root, write=bool(args.apply))
         if not diffs:
-            print("no safe fixes available")
+            print("no suggested fixes available")
             return 0
         print("\n".join(diffs))
         if not args.apply:
-            print("dry run: re-run with --apply to write these changes", file=sys.stderr)
+            print(
+                "dry run: re-run with --apply --unsafe-regex to write these changes",
+                file=sys.stderr,
+            )
         return 0
 
     selected = _select(findings, args.category, args.severity)

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANALYZE = ROOT / "scripts" / "analyze.py"
 BAD = ROOT / "fixtures" / "bad-plugins"
 FIXTURE = BAD / "missing-permission"
-CLEAN = ROOT / "fixtures" / "clean-plugins"
+CLEAN = ROOT / "fixtures" / "clean-plugin"
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:

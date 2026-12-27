@@ -4,22 +4,24 @@ Reference for `COLOR001`-`COLOR014`. Scan with `python scripts/analyze.py <dir> 
 
 ## Rule index
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:COLOR:START -->
+| ID | Sev | Title | Fix | Flag |
 |---|---|---|---|---|
-| COLOR001 | medium | `ChatColor` usage | Replace with Components or MiniMessage. | [A] |
-| COLOR002 | medium | `§` section-sign color literals | Remove; build Components or MiniMessage. | [A] |
-| COLOR003 | low | `LegacyComponentSerializer` used without a migration need | Keep legacy conversion only at untrusted/external boundaries. | [A] |
-| COLOR004 | low | Raw JSON text components | Use `Component` builders or MiniMessage. | [A] |
-| COLOR005 | medium | Unclosed MiniMessage tag | Close every tag; validate before sending. | [A] |
-| COLOR006 | high | Untrusted input parsed as MiniMessage | Never parse player input; wrap player text with `Component.text(...)`. | [A] |
-| COLOR007 | low | Ampersand color codes in config messages | Migrate config values to MiniMessage and update parsing. | [A] |
-| COLOR008 | low | Color change without a reset | Reset decoration/color explicitly or use MiniMessage tags. | [A] |
-| COLOR009 | low | Hex color without a leading `#` | Use `#RRGGBB`. | [A] |
-| COLOR010 | medium | `translateAlternateColorCodes` call | Remove and migrate to Components. | [A] |
-| COLOR011 | medium | Adventure not shaded/relocated in a shade setup | Shadow `net.kyori:adventure-*` or rely on the server API consistently; relocate when bundling to avoid conflicts. | [A] |
-| COLOR012 | low | Component built by string concatenation | Use `Component.text(...)` and `append`, never string building. | [A] |
-| COLOR013 | medium | Title/subtitle with legacy codes | Send Components via Adventure `showTitle`/`Title.title`. | [A] |
-| COLOR014 | low | Book pages with legacy codes | Store pages as Components/MiniMessage strings and deserialize for display. | [A] |
+| COLOR001 | medium | No ChatColor or section-sign codes in new code | Replace ChatColor and section-sign codes with Adventure Components or MiniMessage. | [A] |
+| COLOR002 | low | Hex colors #RRGGBB are supported | Use MiniMessage hex syntax <#RRGGBB> instead of legacy ampersand-hash codes. | [A] |
+| COLOR003 | low | Gradients used for branding | Use <gradient:#start:#end> for branded headings. | [M] |
+| COLOR004 | low | Rainbow and transition used sparingly | Avoid overusing <rainbow> and <transition>; keep text readable. | [M] |
+| COLOR005 | high | Player input inserted with Placeholder.unparsed | Insert player input with Placeholder.unparsed(name, input), never by concatenating it into the template. | [A] |
+| COLOR006 | medium | Trusted components inserted with Placeholder.component | Use Placeholder.component only for trusted Component values, never for raw player text. | [A] |
+| COLOR007 | high | Never parse player input as MiniMessage | Escape tags with MiniMessage.miniMessage().escapeTags(input) or use Placeholder.unparsed. | [A] |
+| COLOR008 | high | Strip click, hover and insertion from player-controlled output | Strip click/hover/insertion tags and use Placeholder.unparsed before sending player text. | [A] |
+| COLOR009 | medium | Legacy config migrated once via LegacyComponentSerializer | Migrate legacy strings once at config load with LegacyComponentSerializer. | [M] |
+| COLOR010 | low | Use ComponentLogger for plugin logs | Log with ComponentLogger and Adventure Components instead of legacy color codes. | [A] |
+| COLOR011 | medium | Title, BossBar, ActionBar and Sound use Adventure | Send titles, action bars, boss bars, and sounds through Adventure APIs. | [A] |
+| COLOR012 | medium | Item displayName and lore use Component | Use editMeta(meta -> meta.displayName(Component.text(...))) and Component lore. | [A] |
+| COLOR013 | low | Use TextDisplay or ItemDisplay for holograms | Prefer TextDisplay/ItemDisplay entities over armor stands and legacy name tags. | [M] |
+| COLOR014 | low | Use DataComponentTypes for modern item data | Use DataComponentTypes and ItemStack#setData rather than raw NBT strings. | [M] |
+<!-- RULEBOOK:COLOR:END -->
 
 ## Migration mapping
 

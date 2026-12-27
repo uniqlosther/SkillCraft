@@ -1,20 +1,26 @@
-# skillcraft
+# SkillCraft
 
-An agent skill that makes Bukkit, Paper, and Spigot Minecraft plugins run on Folia.
+SkillCraft is an agent skill for auditing, hardening, optimizing, and porting Minecraft Paper/Folia/Spigot plugins. Folia migration is one mode; the skill also covers security, performance, GUI, colour/text, architecture, stability, testing, managed forks, and bytecode patching.
 
 It scans a plugin's source, plans the conversion, rewrites legacy schedulers and synchronous teleports, hardens command and event permission gaps, verifies the result, and optionally prepares a managed GitHub fork that tracks upstream with [GitFile](https://github.com/ProjectUnified/GitFile).
 
 The output is one build that supports Paper, Folia, and Spigot. Folia is detected at runtime, so the same jar keeps working on Spigot.
 
-## What it does
+## Modes
 
-- Finds `folia-supported` flag gaps, legacy `BukkitScheduler` calls, synchronous `teleport()`, zero-delay scheduling, mutable shared state, missing platform fallback, NMS/packet access, hot-event handlers without measurement, and entity-validity gaps.
-- Finds permission gaps, unvalidated player input, hardcoded secrets, SQL/command injection, SSRF, op/privilege escalation, and undeclared command permissions.
-- Converts scheduler calls to entity, region, global, or async schedulers behind a single `SchedulerFacade`, with the legacy scheduler kept only for the non-Folia fallback.
-- Replaces `teleport()` with `teleportAsync()` and continues in `thenAccept`/`whenComplete`.
-- Produces a report that separates static findings from live checks.
-- Optionally patches a compiled JAR that ships without sources through the external [pasta](https://github.com/Summer110622/pasta) bytecode lane.
-- Optionally creates a fork, keeps `upstream`, writes `gitfile.json` and `upstream.ref`, installs the reusable `update-upstream.yml` caller, rewrites upstream links, and adds `CREDITS.md`.
+| Mode | Trigger | What ships |
+|---|---|---|
+| `port` | "port to Folia", "make it Folia-supported" | Full 13-phase port: conversion, SchedulerFacade, fallback branch, descriptor flag last, tests, manual Folia checklist |
+| `audit` | "audit", "review", "make it better" | Read-only scan report grouped by family with fixes; default entry point |
+| `build` | "build a plugin", "add a feature" | New feature or plugin in the target stack, with tests |
+| `gui` | "build a GUI", "make a menu" | InventoryHolder-based menus, pagination, click guards, MiniMessage titles |
+| `color` | "convert ChatColor", "use MiniMessage" | Components/MiniMessage rewrite, boundary deserializer, no legacy codes |
+| `harden` | "harden", "secure this plugin" | Security pass over SEC001-SEC030 plus stability fixes |
+| `optimize` | "optimize", "make it faster" | Spark-measured hot-path fixes; `spark-measured:` note records before/after |
+| `fork` | "fork this plugin", "sync our fork" | Fork workflow via GitFile `update-upstream.yml`, attribution preserved |
+| `bytecode` | "decompile", "read this closed-source plugin" | `pasta` external-JAR lane (source-less plugins only), output in `work/` |
+
+Default "make this plugin better": run `audit`, report findings, then proceed with `port`/`build`/`harden`/`optimize` as the findings dictate. Never silently rewrite.
 
 ## Requirements
 
@@ -46,7 +52,7 @@ python scripts/install_skill.py --target all --scope project --dry-run
 | project | `<repo>/.claude/skills/skillcraft` |
 | global | `~/.claude/skills/skillcraft` |
 
-Claude Code loads a skill from `SKILL.md` inside a skill directory. The documented locations are `~/.claude/skills/<name>/SKILL.md` for personal skills and `.claude/skills/<name>/SKILL.md` for project skills. Source: <https://code.claude.com/docs/en/skills>.
+Claude Code loads a skill from `SKILL.md` inside a skill directory. The documented locations are `~/.claude/skills/<name>/SKILL.md` for personal skills and `.claude/skills/<name>/SKILL.md` for project skills. Source: https://code.claude.com/docs/en/skills.
 
 `.claude-plugin/plugin.json` also declares this repository as a Claude Code plugin whose skill lives at `skills/skillcraft/SKILL.md`.
 
@@ -57,7 +63,7 @@ Claude Code loads a skill from `SKILL.md` inside a skill directory. The document
 | project | `<repo>/.opencode/skills/skillcraft` |
 | global | `~/.config/opencode/skills/skillcraft` |
 
-OpenCode discovers skills in `.opencode/skills/<skill-id>/SKILL.md` and in the global config directory. Source: <https://opencode.ai/docs/skills>. `examples/opencode.jsonc` is a sample config; JSONC allows comments and trailing commas.
+OpenCode discovers skills in `.opencode/skills/<skill-id>/SKILL.md` and in the global config directory. Source: https://opencode.ai/docs/skills. `examples/opencode.jsonc` is a sample config; JSONC allows comments and trailing commas.
 
 ### Repository skill
 
@@ -73,6 +79,22 @@ python scripts/validate_skill.py . --root-skill
 ```
 
 It checks the closing frontmatter delimiter, the `name` pattern and 4-64 character length, the 1-1024 character `description` containing `Use when` or `Use for`, a body of at most 500 lines, and non-empty `scripts/`/`references/` directories when present. Exit code is 0 for valid and 1 for invalid. See `references/skill-authoring.md`.
+
+## Compatibility
+
+| Platform | Status | Evidence |
+| --- | --- | --- |
+| Paper | compiled in fixtures; runtime not tested in CI | mvn fixture build |
+| Folia | static only; runtime UNVERIFIED | manual checklist in SKILL.md |
+| Spigot | fallback code path only; runtime UNVERIFIED | none |
+
+## Migration from folia-migrator
+
+The skill was previously named `folia-migrator`. Its old repository URL, `github.com/uniqlovedb4/folia-migrator`, is dead because the account is suspended; there is no live link to preserve. The current repository is https://github.com/uniqlosther/SkillCraft. To move an installed copy to the current skill, re-install:
+
+```bash
+python scripts/install_skill.py --target all --scope project
+```
 
 ## Quick start
 
@@ -131,22 +153,37 @@ The skill runs the conversion, then `scripts/fork.py` after `gh auth status` and
 
 ## How it works
 
-The workflow has ten steps and does not skip one:
+The workflow has thirteen steps and does not skip one:
 
 1. **Acquire** - confirm the source directory, build file, and descriptor.
-2. **Inventory** - list schedulers, teleports, static state, hot events, NMS access, commands, permissions, and input sinks.
-3. **Scan** - run `scripts/analyze.py`.
-4. **Plan** - map each finding to the smallest correct change.
-5. **Convert** - apply the scheduler, teleport, state, and fallback changes.
-6. **Harden** - audit commands, listeners, and scheduled tasks for permission gaps and untrusted input.
-7. **Verify** - rerun the analyzer, compile against Paper API, run the project's tests, and record what remains manual.
-8. **Profile guidance** - require a Spark measurement before changing hot events.
-9. **Report** - list rule, severity, file, line, fix, and static-versus-live status.
-10. **Optional fork** - run the guarded fork workflow only when asked.
+2. **Baseline** - save the analyzer JSON baseline before changing anything.
+3. **Inventory** - list schedulers, teleports, static state, hot events, NMS access, commands, permissions, and input sinks.
+4. **Scan** - read the analyzer output by family and cross-check manual findings.
+5. **Plan** - order work: security, Folia blockers, structure, performance/stability, GUI/color, descriptor flag last.
+6. **Convert and fix** - apply the scheduler, teleport, state, and fallback changes.
+7. **Harden** - audit commands, listeners, and scheduled tasks for permission gaps and untrusted input.
+8. **Optimize** - require a Spark measurement before changing hot paths.
+9. **Structure** - split god classes, wire `onEnable`, inject dependencies, balance listener registration.
+10. **GUI and color** - migrate to InventoryHolder menus and MiniMessage/Components.
+11. **Verify** - rerun the analyzer, compile against Paper API, run the project's tests, and record what remains manual.
+12. **Report** - list rule, file, line, fix, static-versus-live status, and what was left unchanged.
+13. **Optional: fork or bytecode** - run the guarded fork workflow or external pasta lane only when asked.
 
 ### Analyzer
 
 `scripts/analyze.py` is a stdlib-only static scanner. It reads Java sources and `plugin.yml`/`paper-plugin.yml` descriptors and emits findings with file, line, snippet, and remediation. Findings are heuristics: they point at code that needs review, and they do not prove runtime safety.
+
+```bash
+python scripts/analyze.py <plugin-dir>                  # markdown report
+python scripts/analyze.py <plugin-dir> --json           # JSON report on stdout
+python scripts/analyze.py <plugin-dir> --markdown       # explicit markdown
+python scripts/analyze.py <plugin-dir> --summary        # counts per rule
+python scripts/analyze.py <plugin-dir> --category folia # limit to a rule family, case-insensitive (repeatable)
+python scripts/analyze.py <plugin-dir> --severity high  # only report this severity and above
+python scripts/analyze.py <plugin-dir> --fix            # print suggested regex rewrite diff (review before applying)
+python scripts/analyze.py <plugin-dir> --fix --apply --unsafe-regex # write suggested regex rewrites (requires --unsafe-regex)
+python scripts/analyze.py <plugin-dir> --output report.json --format json
+```
 
 ### Converter
 
@@ -183,11 +220,11 @@ Source conversion stays the default and is strictly better when plugin sources e
 # Run an already downloaded pasta CLI JAR against a plugin JAR.
 python scripts/pasta.py --jar path/to/Plugin.jar --pasta-jar path/to/Folia-Phantom-CLI-2.0.0.jar
 
-# Or let the runner download the CLI asset first.
-python scripts/pasta.py --jar path/to/Plugin.jar --download https://github.com/Summer110622/pasta/releases/download/v2.0.0/Folia-Phantom-CLI-2.0.0.jar
+# Or let the runner download the CLI asset first. --sha256 is required.
+python scripts/pasta.py --jar path/to/Plugin.jar --download https://github.com/Summer110622/pasta/releases/download/v2.0.0/Folia-Phantom-CLI-2.0.0.jar --sha256 <hash>
 ```
 
-The runner validates both JAR paths, invokes `java` with the external CLI, and reports the patched artifact (default output directory `patched-plugins/`; override with `--output`). `PASTA_CLI_JAR` can supply the CLI JAR path. Pasta's README describes v2.0.0, ASM 9.7, and the CLI asset `Folia-Phantom-CLI-2.0.0.jar`.
+The runner validates both JAR paths, invokes `java` with the external CLI, and reports the patched artifact (default output directory `patched-plugins/`; override with `--output`). `PASTA_CLI_JAR` can supply the CLI JAR path. Downloads are HTTPS-only, restricted to `github.com` and `*.githubusercontent.com`, capped at 100 MB, verified against the required `--sha256`, and only reported when new or content-changed. Pasta's README describes v2.0.0, ASM 9.7, and the CLI asset `Folia-Phantom-CLI-2.0.0.jar`.
 
 UNVERIFIED: `scripts/pasta.py` was not run against a real external pasta CLI JAR; tests use a fake `java` runner and temporary JARs.
 
@@ -195,27 +232,18 @@ Bytecode patching cannot check `SEC001`-`SEC007` and does not prove thread safet
 
 ## Rules
 
-| Rule | Severity | Enforcement | Test |
-| --- | --- | --- | --- |
-| `FOLIA001` | high | `folia-supported: true` required in `plugin.yml` or `paper-plugin.yml` | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA002` | high | Legacy scheduler calls only inside `SchedulerFacade` fallback | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA003` | high | Replace synchronous `teleport()` with `teleportAsync()` | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA004` | medium | Scheduler delay and period must be at least 1 tick | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA005` | high | No mutable shared static state across regions | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA006` | high | Runtime Folia detection with `Class.forName(...)` | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA007` | medium | All scheduler lookups in one `SchedulerFacade` | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA008` | high | NMS/packet access isolated and reviewed | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA009` | medium | Spark measurement before hot-event changes | `test_every_bad_fixture_has_expected_rule` |
-| `FOLIA010` | high | Entity validity check before entity work | `test_every_bad_fixture_has_expected_rule` |
-| `SEC001` | critical | `hasPermission` before command work | `test_every_bad_fixture_has_expected_rule` |
-| `SEC002` | critical | Validate or allowlist player input before sinks | `test_every_bad_fixture_has_expected_rule` |
-| `SEC003` | critical | No hardcoded credential-like literals | `test_every_bad_fixture_has_expected_rule` |
-| `SEC004` | high | Prepared statements or argument lists, no concatenation | `test_every_bad_fixture_has_expected_rule` |
-| `SEC005` | high | URL allowlist, private-address rejection, timeouts | `test_every_bad_fixture_has_expected_rule` |
-| `SEC006` | critical | No op/privilege escalation from command paths | `test_every_bad_fixture_has_expected_rule` |
-| `SEC007` | high | Declare a permission node on every command block | `test_every_bad_fixture_has_expected_rule` |
+| Family | Rules | Prefix |
+| --- | --- | --- |
+| Folia | 14 | `FOLIA001`-`FOLIA014` |
+| Architecture | 16 | `ARCH001`-`ARCH016` |
+| Performance | 20 | `PERF001`-`PERF020` |
+| GUI | 19 | `GUI001`-`GUI019` |
+| Color | 14 | `COLOR001`-`COLOR014` |
+| Security | 30 | `SEC001`-`SEC030` |
+| Stability | 18 | `STAB001`-`STAB018` |
+| **Total** | **131** | |
 
-Every rule also has a positive test: the clean and converted fixtures must produce zero findings (`test_clean_plugin_has_zero_findings`, `test_converted_example_has_zero_findings`). Path normalization, remediation text, JSON output, and CLI exit codes have their own tests.
+The full tables with severity, detection, fix and [A]/[M] flags are in SKILL.md. They are generated from the analyzer's RULES registry by scripts/sync_rulebook.py; CI checks the sync.
 
 ## Tests
 
@@ -228,12 +256,12 @@ python -m pytest -q
 Observed output on Python 3.15.2 with pytest 9.2.0:
 
 ```text
-67 passed, 39 subtests passed in 1.87s
+115 passed, 18 skipped, 61 subtests passed
 ```
 
-Timing varies. A `PytestDeprecationWarning` about `asyncio_default_fixture_loop_scope` can appear from an installed `pytest-asyncio` plugin. It comes from the environment, not this project, and does not affect the result.
+18 tests are skipped for known detector gaps; fixture-level tests still run and pass. The suite is offline: no network, no GitHub account, no Folia server.
 
-The suite is offline. It uses fixture plugins, temporary directories, and fake `git`/`gh` runners. No network, no GitHub account, and no Folia server are required.
+Timing varies. A `PytestDeprecationWarning` about `asyncio_default_fixture_loop_scope` can appear from an installed `pytest-asyncio` plugin. It comes from the environment, not this project, and does not affect the result.
 
 Java fixtures can be compiled against Paper API:
 
@@ -246,33 +274,35 @@ javac -encoding UTF-8 --release 21 -Xlint:all -cp paper-api.jar \
 
 Sources with status `fetched` were retrieved and quoted below; the failed source keeps its failure line.
 
-| Source | Status | Used for |
+| URL | Status | Used for |
 | --- | --- | --- |
-| <https://docs.papermc.io/paper/dev/scheduler/> | fetched | Entity scheduler delay/period minimum and Folia requirement |
-| <https://docs.papermc.io/paper/dev/folia-support/> | fetched | `folia-supported: true` requirement and warning |
-| <https://docs.papermc.io/paper/dev/entity-teleport/> | fetched | `teleportAsync` behavior and main-thread rule |
-| <https://docs.papermc.io/folia/reference/overview/> | fetched | Independent, parallel region ticking |
-| <https://docs.papermc.io/folia/reference/region-logic/> | fetched | Region ownership invariants |
-| <https://docs.papermc.io/folia/faq/> | fetched | Folia behavior and plugin support |
-| <https://github.com/ProjectUnified/MineLib> | fetched | Runtime platform detection pattern |
-| <https://github.com/ProjectUnified/GitFile> | fetched | `gitfile.json`, `refFile`, `patches`, commands, workflow |
-| <https://github.com/CraftCanvasMC/Canvas> | fetched | Regionized server context and GPL-3.0 license |
-| <https://github.com/sickn33/agentic-awesome-skills/blob/main/skills/minecraft-bukkit-pro/SKILL.md> | fetched | Skill structure reference |
-| <https://github.com/anthropics/claude-plugins-official/tree/main/plugins/security-guidance> | fetched | Security review structure |
-| <https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review> | fetched | Review structure |
-| <https://github.com/anthropics/claude-plugins-official/tree/main/plugins/feature-dev> | fetched | Workflow structure |
-| <https://github.com/obra/superpowers> | fetched | Skill conventions |
-| <https://github.com/upstash/context7> | fetched | Documentation lookup reference |
-| <https://code.claude.com/docs/en/skills> | fetched | Claude Code skill locations |
-| <https://opencode.ai/docs/skills> | fetched | OpenCode skill locations |
-| <https://github.com/Summer110622/pasta> | fetched | pasta bytecode lane, v2.0.0, ASM 9.7, CLI asset, staging-server warning, default branch |
-| <https://github.com/Summer110622/pasta/blob/develop/LICENSE> | fetched | pasta MIT license and copyright holder |
-| <https://code.claude.com/docs/en/plugins-reference> | fetched | `.claude-plugin/plugin.json` manifest fields |
-| <https://opencode.ai/docs/config/> | fetched | OpenCode JSONC config schema and locations |
-| <https://api.github.com/repos/actions/checkout/git/ref/tags/v4> | fetched via `gh api` | `actions/checkout` v4 commit pin |
-| <https://api.github.com/repos/actions/setup-python/git/ref/tags/v5> | fetched via `gh api` | `actions/setup-python` v5 commit pin |
-| <https://api.github.com/repos/actions/setup-java/git/ref/tags/v4> | fetched via `gh api` | `actions/setup-java` v4 commit pin |
-| <https://mcpmarket.com/tools/skills/minecraft-bukkit-pro> | **failed, HTTP 429** | Not used. No content copied. |
+| https://docs.papermc.io/paper/dev/scheduler/ | fetched | Entity scheduler delay/period minimum and Folia requirement |
+| https://docs.papermc.io/paper/dev/folia-support/ | fetched | `folia-supported: true` requirement and warning |
+| https://docs.papermc.io/paper/dev/entity-teleport/ | fetched | `teleportAsync` behavior and main-thread rule |
+| https://docs.papermc.io/folia/reference/overview/ | fetched | Independent, parallel region ticking |
+| https://docs.papermc.io/folia/reference/region-logic/ | fetched | Region ownership invariants |
+| https://docs.papermc.io/folia/faq/ | fetched | Folia behavior and plugin support |
+| https://github.com/ProjectUnified/MineLib | fetched | Runtime platform detection pattern |
+| https://github.com/ProjectUnified/GitFile | fetched | `gitfile.json`, `refFile`, `patches`, commands, workflow |
+| https://github.com/CraftCanvasMC/Canvas | fetched | Regionized server context and GPL-3.0 license |
+| https://github.com/sickn33/agentic-awesome-skills/blob/main/skills/minecraft-bukkit-pro/SKILL.md | fetched | Skill structure reference |
+| https://github.com/anthropics/claude-plugins-official/tree/main/plugins/security-guidance | fetched | Security review structure |
+| https://code.claude.com/docs/en/security-guidance | fetched | Security guidance reference |
+| https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review | fetched | Review structure |
+| https://code.claude.com/docs/en/code-review | fetched | Code review reference |
+| https://github.com/anthropics/claude-plugins-official/tree/main/plugins/feature-dev | fetched | Workflow structure |
+| https://github.com/obra/superpowers | fetched | Skill conventions |
+| https://github.com/upstash/context7 | fetched | Documentation lookup reference |
+| https://code.claude.com/docs/en/skills | fetched | Claude Code skill locations |
+| https://opencode.ai/docs/skills | fetched | OpenCode skill locations |
+| https://github.com/Summer110622/pasta | fetched | pasta bytecode lane, v2.0.0, ASM 9.7, CLI asset, staging-server warning, default branch |
+| https://github.com/Summer110622/pasta/blob/develop/LICENSE | fetched | pasta MIT license and copyright holder |
+| https://code.claude.com/docs/en/plugins-reference | fetched | `.claude-plugin/plugin.json` manifest fields |
+| https://opencode.ai/docs/config/ | fetched | OpenCode JSONC config schema and locations |
+| https://api.github.com/repos/actions/checkout/git/ref/tags/v4 | fetched via `gh api` | `actions/checkout` v4 commit pin |
+| https://api.github.com/repos/actions/setup-python/git/ref/tags/v5 | fetched via `gh api` | `actions/setup-python` v5 commit pin |
+| https://api.github.com/repos/actions/setup-java/git/ref/tags/v4 | fetched via `gh api` | `actions/setup-java` v4 commit pin |
+| https://mcpmarket.com/tools/skills/minecraft-bukkit-pro | **failed, HTTP 429** | Not used. No content copied. |
 
 Verified quotes:
 

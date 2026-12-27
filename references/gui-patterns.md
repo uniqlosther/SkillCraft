@@ -4,27 +4,29 @@ Reference for `GUI001`-`GUI019`. Scan with `python scripts/analyze.py <dir> --ca
 
 ## Rule index
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:GUI:START -->
+| ID | Sev | Title | Fix | Flag |
 |---|---|---|---|---|
-| GUI001 | low | Inventory created without an explicit title | Pass the title `Component` or use `MenuHolder`. | [A] |
-| GUI002 | high | `createInventory` called with a null holder | Always pass a holder instance that owns the inventory. | [A] |
-| GUI003 | high | Click handler does not cancel the event | Cancel every click on an owned inventory. | [A] |
-| GUI004 | high | Click handler does not check which inventory was clicked | Verify `event.getClickedInventory()` or the holder type before acting. | [A] |
-| GUI005 | high | GUI state kept in a static map | Keep state per-holder or attached to the player's session. | [A] |
-| GUI006 | high | Inventory size is not a multiple of 9 or outside bounds | Use sizes 9, 18, 27, 36, 45, or 54. | [A] |
-| GUI007 | high | Slot index outside inventory bounds | Derive slots from the inventory size; bounds-check every index. | [A] |
-| GUI008 | medium | Shift-click path unguarded | Cancel or handle shift-clicks explicitly before reading the slot. | [A] |
-| GUI009 | medium | Drag event not cancelled | Cancel `InventoryDragEvent` when the cursor is over an owned inventory. | [A] |
-| GUI010 | low | Menu reopened to refresh instead of updating in place | Update slots in the existing inventory, or track state and redraw intentionally. | [A] |
-| GUI011 | low | Display name without an italic reset | Use `Component.text(...).decoration(TextDecoration.ITALIC, false)`. | [A] |
-| GUI012 | medium | Lore built with legacy color codes | Build lore as `Component`s or MiniMessage. | [A] |
-| GUI013 | low | `closeInventory` called on an already closed view | Check `player.isOnline()` and holder/view validity before closing. | [A] |
-| GUI014 | medium | Menu identity inferred from title text | Identify menus by `InventoryHolder` instance, never `getTitle()`. | [A] |
-| GUI015 | low | Missing click cooldown where navigation fires | Add a short per-player cooldown for page flips that reopen menus. | [A] |
-| GUI016 | medium | InventoryHolder not used for identity | Create a `MenuHolder implements InventoryHolder`. | [A] |
-| GUI017 | medium | Viewer collection mutated while iterating | Snapshot viewer ids before iterating and mutating. | [A] |
-| GUI018 | high | GUI opened from an async thread | Open inventories only on the player's owning thread. | [A] |
-| GUI019 | high | Pagination without bounds check | Clamp page index between 0 and `pageCount - 1`. | [A] |
+| GUI001 | high | Use a custom InventoryHolder; never compare title strings | Give every menu a dedicated InventoryHolder and compare the holder, not the title. | [A] |
+| GUI002 | high | Always cancel InventoryClickEvent in custom menus | Call event.setCancelled(true) before acting on a click in your menu. | [A] |
+| GUI003 | high | Always cancel InventoryDragEvent in custom menus | Call event.setCancelled(true) in every InventoryDragEvent handler for your menu. | [A] |
+| GUI004 | high | Process only clicks in the top inventory | Return unless event.getClickedInventory() == event.getInventory(). | [A] |
+| GUI005 | high | Tag buttons with PDC action keys; no hardcoded slot actions | Store a PDC action key on every button and dispatch on that key, not on a slot number. | [A] |
+| GUI006 | low | Cache NamespacedKey as static final | Extract every NamespacedKey into a private static final field. | [A] |
+| GUI007 | medium | Debounce fast clicks (150-200 ms) | Track the last click per player and ignore clicks within 150-200 ms. | [A] |
+| GUI008 | medium | Handle shift-click, number keys, double-click, drop and cursor | Cancel or route shift-clicks, number keys, double-clicks, drops, and cursor actions explicitly. | [A] |
+| GUI009 | low | Clean up on InventoryCloseEvent and PlayerQuitEvent | Remove per-viewer menu state on close and on quit. | [M] |
+| GUI010 | low | Pagination for large menus | Render only the visible page and serialize the page index in the holder. | [M] |
+| GUI011 | medium | Async data loads show a placeholder then update on the region thread | Render a placeholder, load asynchronously, then update the inventory on the player's region thread. | [M] |
+| GUI012 | high | No item duplication: atomic transaction, re-check inventory | Re-check the item and inventory atomically before removing or adding items; debounce the click. | [A] |
+| GUI013 | medium | PDC tamper check for custom items | Store an identifier plus a signature or hash in the PDC and verify both before trusting an item. | [M] |
+| GUI014 | high | Open inventory only on the entity or region thread | Never call openInventory from an async continuation; schedule it on the player's entity or region scheduler. | [A] |
+| GUI015 | medium | Use Adventure Component titles | Call Bukkit.createInventory(holder, size, Component.text(...)) with an Adventure Component title. | [A] |
+| GUI016 | low | InvUI or Menu Type API is an optional documented choice | Document whether you use InvUI, the Menu Type API, or the Paper inventory API. | [M] |
+| GUI017 | medium | No reliance on item display name or lore for identity | Identify items through PDC keys, never by comparing display name or lore. | [A] |
+| GUI018 | low | Cursor safety: return or clear the cursor on close | Return or clear the cursor item when the menu closes so it cannot be lost. | [M] |
+| GUI019 | high | Pagination without bounds check | Clamp page index between 0 and pageCount - 1 before indexing. | [A] |
+<!-- RULEBOOK:GUI:END -->
 
 ## Menu holder pattern
 

@@ -55,6 +55,16 @@ PaperMC `paper/dev/folia-support`:
 | An entity or player | `entity.getScheduler()` | `Bukkit.getScheduler()` plus `isValid()` checks | Follows the entity across regions. |
 | Work independent of ticks (HTTP, file IO) | `server.getAsyncScheduler()` | `Bukkit.getScheduler().runTaskAsynchronously(...)` | Never touch world/entity state from this thread. |
 
+Decision table:
+
+| Work | Context |
+| --- | --- |
+| Entity/player | entity scheduler |
+| Block/location | region scheduler for the owning location |
+| Server-wide | global scheduler |
+| File/DB/HTTP | async, then return to entity/region before world access |
+| Spigot fallback | Bukkit scheduler |
+
 ### Entity scheduler rules
 
 PaperMC `paper/dev/api/scheduler`:

@@ -4,28 +4,30 @@ Reference for `PERF001`-`PERF020`. Scan with `python scripts/analyze.py <dir> --
 
 ## Rule index
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:PERF:START -->
+| ID | Sev | Title | Fix | Flag |
 |---|---|---|---|---|
-| PERF001 | high | Unbounded `getNearbyEntities` radius | Clamp radius and filter before iterating; cap results. | [A] |
-| PERF002 | high | Chunk load per tick (`runTaskTimer` + `loadChunk`) | Keep chunks loaded through ticket API; never tick-load chunks. | [A] |
-| PERF003 | medium | `getOnlinePlayers()` scan inside a loop | Build a lookup map once and index it. | [A] |
-| PERF004 | low | String concatenation in a loop | Use `StringBuilder` or `String.join`. | [A] |
-| PERF005 | low | `ItemStack.clone()` in a hot loop | Clone once outside the loop or reuse a template safely. | [A] |
-| PERF006 | medium | One-tick repeating task for non-critical work | Increase the period to the real cadence. | [A] |
-| PERF007 | low | Repeated `getLocation()` allocation | Cache the location in a local. | [A] |
-| PERF008 | medium | Block state read in a loop | Read once, cache, or avoid block reads per entity. | [A] |
-| PERF009 | low | Stream allocation in a hot path | Use plain loops in tick paths. | [A] |
-| PERF010 | low | `UUID.randomUUID()` in a hot path | Precompute or use a cached id. | [A] |
-| PERF011 | low | `String.format` in a hot path | Pre-size strings or format lazily on send. | [A] |
-| PERF012 | high | Synchronous database query on the main thread | Run queries async through the scheduler; never block the tick thread. | [A] |
-| PERF013 | medium | Unbounded static map cache | Add eviction (Caffeine or bounded map) with a max size and expiry. | [A] |
-| PERF014 | medium | Large inventory fill without pagination | Page contents; 9-45 slots per page. | [A] |
-| PERF015 | low | PersistentDataContainer re-read per access | Read once into a local or cache. | [A] |
-| PERF016 | low | Repeated `getConfig()` calls | Store the config reference in a field. | [A] |
-| PERF017 | low | Reflection over event handlers | Register handlers statically. | [A] |
-| PERF018 | medium | Chunk entity scan without AABB | Use `world.getNearbyEntities(location, r, r, r)` with a small radius. | [A] |
-| PERF019 | low | Broadcast inside a loop | Batch into one broadcast or send once. | [A] |
-| PERF020 | medium | Optimization without Spark evidence | Attach `spark-measured:` numbers or a profile link. | [A] |
+| PERF001 | high | No static Player, Entity, World or Chunk references | Store UUIDs or primitives, resolve the entity when needed, and invalidate on quit. | [A] |
+| PERF002 | high | No synchronous chunk loads on the tick thread | Use world.getChunkAtAsync(x, z, true) and continue in the callback. | [A] |
+| PERF003 | high | No blocking file, DB or HTTP work on the tick thread | Move file/DB/HTTP work to an async scheduler and return to the region thread for world changes. | [A] |
+| PERF004 | medium | Hot events return early before expensive work | Check the cheap condition first and return immediately when nothing changed. | [M] |
+| PERF005 | medium | Use ignoreCancelled = true where appropriate | Add ignoreCancelled = true to handlers that must not process cancelled events. | [A] |
+| PERF006 | medium | MONITOR never modifies the event | Move event mutation to HIGHEST and keep MONITOR read-only. | [A] |
+| PERF007 | low | Cache NamespacedKey as static final | Extract NamespacedKey constants as private static final fields. | [M] |
+| PERF008 | medium | Avoid allocating in hot loops | Precompute or cache values and use StringBuilder outside the loop. | [A] |
+| PERF009 | medium | Bounded thread pools and queues | Use a bounded executor and queue with an explicit rejection policy. | [A] |
+| PERF010 | high | HikariCP for DB; no per-query connection | Use a shared HikariDataSource with a bounded pool and close it on disable. | [A] |
+| PERF011 | high | Spark/MSPT baseline before and after | Capture and record Spark/MSPT numbers before and after each optimization. | [M] |
+| PERF012 | medium | Avoid huge getNearbyEntities radius | Cap the radius, filter with an AABB, and page large result sets. | [A] |
+| PERF013 | medium | Avoid Bukkit.getPlayer in loops | Index players by UUID or snapshot the lookup outside the loop. | [A] |
+| PERF014 | medium | Use PDC, not lore or name, for data | Store identity in the PersistentDataContainer with a NamespacedKey. | [A] |
+| PERF015 | low | Prefer PreCreatureSpawnEvent where available | Cancel expensive spawns early with PreCreatureSpawnEvent. | [M] |
+| PERF016 | medium | Avoid MiniMessage.deserialize in hot paths; cache Components | Cache parsed Components and never deserialize the same static text per tick or per event. | [A] |
+| PERF017 | high | getBlockAt only on the owning region thread | Hop to the region or entity scheduler before touching blocks. | [A] |
+| PERF018 | medium | GUI click handler checks the holder before heavy work | Return immediately unless event.getInventory().getHolder() is your menu holder. | [A] |
+| PERF019 | medium | Avoid event storms; batch or debounce | Debounce or batch frequent events and coalesce repeated state updates. | [M] |
+| PERF020 | high | No Thread.sleep on the tick thread | Replace Thread.sleep with a scheduler task or move the work off the tick thread. | [A] |
+<!-- RULEBOOK:PERF:END -->
 
 ## Measurement workflow
 

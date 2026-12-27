@@ -4,26 +4,28 @@ Reference for `STAB001`-`STAB018`. Scan with `python scripts/analyze.py <dir> --
 
 ## Rule index
 
-| Rule | Sev | Detects | Fix | Flag |
+<!-- RULEBOOK:STAB:START -->
+| ID | Sev | Title | Fix | Flag |
 |---|---|---|---|---|
-| STAB001 | high | Empty `catch` block | Log with context or handle; never silently swallow. | [A] |
-| STAB002 | medium | Catching `Throwable` | Catch specific exceptions; catch `Throwable` only at a top-level boundary. | [A] |
-| STAB003 | critical | `System.exit` in plugin code | Never exit the JVM; disable the plugin or throw a startup error. | [A] |
-| STAB004 | high | `Thread.sleep` on the main thread | Schedule delayed work with the scheduler. | [A] |
-| STAB005 | high | Unbounded `while (true)` loop | Add an exit condition and a bounded iteration count. | [A] |
-| STAB006 | medium | Missing null check after player lookup | Check for `null` before use; report unknown player to the sender. | [A] |
-| STAB007 | low | Config read without a default | Pass a default to every config getter. | [A] |
-| STAB008 | high | JDBC resource not closed | Use try-with-resources for `Connection`, `Statement`, and `ResultSet`. | [A] |
-| STAB009 | medium | Stream not closed | Use try-with-resources. | [A] |
-| STAB010 | medium | Descriptor version mismatch | Keep `version` in sync with the build version. | [A] |
-| STAB011 | medium | Scheduled task not cancelled on disable | Cancel stored tasks in `onDisable`. | [A] |
-| STAB012 | low | Over-broad `cancelTasks` call | Cancel tasks owned by this plugin through stored handles, or confirm the scope. | [A] |
-| STAB013 | high | Player used after an async delay | Re-resolve the player by UUID and check online/valid after delay. | [A] |
-| STAB014 | medium | `ItemMeta` null dereference | Check the meta result for null before use. | [A] |
-| STAB015 | medium | Null world from location | Check `getWorld() != null` before world operations. | [A] |
-| STAB016 | medium | Unsupported plugin reload state | Do not support `/reload`; document a restart and rebuild state in `onEnable`. | [A] |
-| STAB017 | low | `ClassCastException` risk on `getPlugin` | Check `instanceof` before casting a plugin reference. | [A] |
-| STAB018 | high | Startup failure without disable | On a fatal startup error, log, disable the plugin and return instead of continuing half-initialized. | [A] |
+| STAB001 | high | onDisable flushes DB, closes pools and cancels tasks | Flush pending writes, close database pools, and cancel owned tasks in onDisable. | [A] |
+| STAB002 | medium | Lifecycle wrapped with meaningful error logging | Wrap lifecycle code with contextual logging and disable the plugin on fatal failure. | [M] |
+| STAB003 | high | Config validation with defaults and clear errors | Read config with defaults, validate ranges and types, and throw a clear error when invalid. | [A] |
+| STAB004 | medium | /reload is safe or explicitly unsupported | Either support /reload fully or reject it and tell users to restart. | [A] |
+| STAB005 | medium | DB schema version and migrations | Version the schema and apply ordered migrations at startup. | [A] |
+| STAB006 | high | Transactions and idempotency for economy and inventory data | Use a transaction and idempotency key for every economy or inventory update. | [M] |
+| STAB007 | medium | Timeouts and retries on network/DB | Set connect and read timeouts and add a bounded retry policy. | [A] |
+| STAB008 | medium | Bounded queues with a rejection policy | Use a bounded queue and define what happens when it is full. | [M] |
+| STAB009 | medium | Graceful degradation when a dependency is missing | Check soft dependencies and disable only the affected feature when missing. | [M] |
+| STAB010 | low | Feature flags and config toggles | Put optional features behind config toggles with safe defaults. | [M] |
+| STAB011 | low | Diagnostics: /plugin status and health check | Add a status/health command showing DB, tasks, and dependency state. | [M] |
+| STAB012 | high | No silent catch (Exception e) {} | Log the exception with context and handle or rethrow; never swallow it silently. | [A] |
+| STAB013 | critical | No System.exit in plugin code | Never exit the JVM from a plugin; disable the plugin and log the failure. | [A] |
+| STAB014 | medium | Clear IllegalStateException messages with plugin name | Include the plugin name and the failed operation in every IllegalStateException message. | [A] |
+| STAB015 | medium | PlayerQuitEvent cleanup of per-player state | Remove per-player state in PlayerQuitEvent. | [M] |
+| STAB016 | medium | Chunk and entity unload cleanup where applicable | Remove map entries when chunks or entities unload. | [M] |
+| STAB017 | high | Data backup before destructive migration | Back up data before a destructive schema or config migration. | [M] |
+| STAB018 | low | Version compatibility check at startup | Check server and plugin version compatibility at startup and warn clearly. | [M] |
+<!-- RULEBOOK:STAB:END -->
 
 ## Exception handling (STAB001, STAB002, STAB003)
 
